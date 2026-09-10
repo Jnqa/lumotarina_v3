@@ -19,17 +19,6 @@ function getRandomBackground(): string {
   return BACKGROUNDS[Math.floor(Math.random() * BACKGROUNDS.length)];
 }
 
-// ─── Splash phrases ────────────────────────────────────────────────
-const SPLASH_PHRASES = [
-  'Твоя история ждёт',
-  'За этими вратами — судьба',
-  'Кубик брошен, путь открыт',
-  'Мир помнит каждый выбор',
-  'Свет или тьма — решаешь ты',
-  'Герои не рождаются — ими становятся',
-  'Бросок определяет судьбу',
-];
-
 // ─── SVG icons (вместо эмодзи) ─────────────────────────────────────
 const IconBook = () => (
   <svg viewBox="0 0 24 24" fill="none" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
@@ -113,8 +102,6 @@ function clearSession() {
     .finally(() => { window.location.href = '/'; });
 }
 
-const LOADER_MIN_MS = 1600;
-
 // ─── Component ─────────────────────────────────────────────────────
 export default function MainPage() {
   const nav = useNavigate();
@@ -122,16 +109,10 @@ export default function MainPage() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [isMaster, setIsMaster] = useState<boolean>(false);
   const [sessionUser, setSessionUser] = useState<any>(null);
-  const [splashPhrase, setSplashPhrase] = useState(
-    () => SPLASH_PHRASES[Math.floor(Math.random() * SPLASH_PHRASES.length)]
-  );
-  const [splashFade, setSplashFade] = useState(false);
   const [loaderProgress, setLoaderProgress] = useState(0);
-  const [splashDone, setSplashDone] = useState(false);
-  const splashTimeoutRef = useRef<number | null>(null);
-  const fastForwardRef = useRef(false);
-  const sessionLoadedRef = useRef(false);
-  const pendingSessionUserRef = useRef<any>(null);
+  const [loaderVisible, setLoaderVisible] = useState(true);
+  const [loaderFading, setLoaderFading] = useState(false);
+  const [sessionReady, setSessionReady] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [characters, setCharacters] = useState<any[] | null>(null);
@@ -151,104 +132,45 @@ export default function MainPage() {
     };
   }, []);
 
-  // Прогресс-бар
+  const isLoadingCharacters = !sessionReady || (!!sessionUser?.tgId && characters === null);
+
+  // Прогресс-бар загрузки персонажей
   useEffect(() => {
+    if (!isLoadingCharacters) {
+      setLoaderProgress(100);
+      setLoaderFading(false);
+      const fadeTimer = window.setTimeout(() => setLoaderFading(true), 180);
+      const hideTimer = window.setTimeout(() => setLoaderVisible(false), 680);
+      return () => {
+        window.clearTimeout(fadeTimer);
+        window.clearTimeout(hideTimer);
+      };
+    }
+
+    setLoaderVisible(true);
+    setLoaderFading(false);
     let prog = 0;
     const tick = setInterval(() => {
       prog += Math.random() * 4 + 1;
-      if (prog >= 100) { prog = 100; clearInterval(tick); }
-      setLoaderProgress(Math.min(prog, 100));
+      setLoaderProgress(Math.min(prog, 92));
     }, 60);
     return () => clearInterval(tick);
-  }, []);
-
-  // Смена фраз
-  useEffect(() => {
-    const iv = setInterval(() => {
-      setSplashFade(true);
-      setTimeout(() => {
-        setSplashPhrase(SPLASH_PHRASES[Math.floor(Math.random() * SPLASH_PHRASES.length)]);
-        setSplashFade(false);
-      }, 400);
-    }, 3200);
-    return () => clearInterval(iv);
-  }, []);
+  }, [isLoadingCharacters]);
 
   // Проверка сессии + старт анимации
   useEffect(() => {
     let mounted = true;
 
-    const completeSplash = () => {
-      if (!mounted) return;
-      setSessionUser(pendingSessionUserRef.current);
-      requestAnimationFrame(() => {
-        containerRef.current?.classList.add('visible');
-      });
-
-      const splash = document.querySelector('.mainpage-loading-screen') as HTMLElement | null;
-      if (splash) {
-        splash.classList.add('fade-out');
-        splash.addEventListener('transitionend', () => {
-          if (!mounted) return;
-          setSplashDone(true);
-        }, { once: true });
-      } else {
-        setSplashDone(true);
-      }
-    };
-
-    const t0 = Date.now();
     checkSessionAndGetUser().then(u => {
       if (!mounted) return;
-      sessionLoadedRef.current = true;
-      pendingSessionUserRef.current = u?.tgId ? u : null;
-
-      const delay = Math.max(0, LOADER_MIN_MS - (Date.now() - t0));
-      if (delay <= 0 || fastForwardRef.current) {
-        setLoaderProgress(100);
-        completeSplash();
-        return;
-      }
-
-      splashTimeoutRef.current = window.setTimeout(() => {
-        if (!mounted) return;
-        splashTimeoutRef.current = null;
-        setLoaderProgress(100);
-        completeSplash();
-      }, delay);
+      setSessionUser(u?.tgId ? u : null);
+      setSessionReady(true);
     });
 
     return () => {
       mounted = false;
-      if (splashTimeoutRef.current !== null) {
-        window.clearTimeout(splashTimeoutRef.current);
-      }
     };
   }, []);
-
-  const accelerateLoading = () => {
-    if (splashDone) return;
-    fastForwardRef.current = true;
-    setLoaderProgress(100);
-
-    if (sessionLoadedRef.current && splashTimeoutRef.current !== null) {
-      window.clearTimeout(splashTimeoutRef.current);
-      splashTimeoutRef.current = null;
-      const splash = document.querySelector('.mainpage-loading-screen') as HTMLElement | null;
-      if (splash) {
-        splash.classList.add('fade-out');
-        splash.addEventListener('transitionend', () => {
-          setSplashDone(true);
-        }, { once: true });
-      } else {
-        setSplashDone(true);
-      }
-      requestAnimationFrame(() => {
-        containerRef.current?.classList.add('visible');
-      });
-      setSessionUser(pendingSessionUserRef.current);
-    }
-  };
 
   // Данные пользователя
   useEffect(() => {
@@ -295,7 +217,8 @@ export default function MainPage() {
           picture: c.picture || 'profile_picture_00.jpg',
           className: classMap[String(c.class)] || c.class || '',
         })));
-      });
+      })
+      .catch(() => setCharacters([]));
 
     try {
       fetch(`${API_BASE}/auth/is_master/${encodeURIComponent(sessionUser.tgId)}`, { credentials: 'include' })
@@ -318,25 +241,22 @@ export default function MainPage() {
 
   return (
     <>
-      {/* ─── Splash ─── */}
-      {!splashDone && (
-        <div className="mainpage-loading-screen" onClick={accelerateLoading}>
-          <div className="loader-rune">⚔</div>
-
-          <div className="loader-phrase" style={{ opacity: splashFade ? 0 : 1 }}>
-            {splashPhrase}
-          </div>
-
-          <div className="loader-bar-wrap">
-            <div className="loader-bar" style={{ width: `${loaderProgress}%`, transition: 'width 0.12s linear' }} />
-          </div>
-        </div>
-      )}
-
       {/* ─── Main ─── */}
-      <div className="mainpage-container" ref={containerRef}>
+      <div className="mainpage-container visible" ref={containerRef}>
         <header className="mainpage-header">
           <div className="mainpage-logo">Lumotarina</div>
+
+          {loaderVisible && (
+            <div className={`mainpage-loader${loaderFading ? ' fading' : ''}`} role="status" aria-live="polite">
+              <div className="mainpage-loader-content">
+                <div className="loader-rune">⚔</div>
+                <span>{sessionReady ? 'Подгружаем персонажей' : 'Проверяем сессию'}</span>
+              </div>
+              <div className="loader-bar-wrap">
+                <div className="loader-bar" style={{ width: `${loaderProgress}%` }} />
+              </div>
+            </div>
+          )}
 
           {isLoggedIn ? (
             <div className="mainpage-user" ref={menuRef}>

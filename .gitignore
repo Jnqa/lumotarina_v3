@@ -1,4 +1,16 @@
 /backend/node_modules
 backend/.env
+**/.env
+**/.env.*
+!.env.example
+!.env.sample
+*.pem
+*.p12
+*.pfx
+**/*credentials*.json
+**/*service-account*.json
+**/s3.secret
 /frontend/public/s3/**
 docker-compose.plus.yml
+map-tiles/**
+gotopi.sh

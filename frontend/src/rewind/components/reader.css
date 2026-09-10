@@ -35,11 +35,13 @@
 }
 
 .reader-content { 
-    width: 390px; 
-    max-width: 100%;
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+  box-sizing: border-box;
     height: 100%; 
     overflow-y: auto; 
-    padding: 110px clamp(20px, 8vw, 140px) 120px; 
+  padding: 110px clamp(28px, 8vw, 120px) 120px; 
     scroll-behavior: smooth; 
 }
 
@@ -78,6 +80,17 @@
 }
 .reader-quote { border-left: 3px solid rgba(255,255,255,0.06); padding-left: 12px; color:#cfe6ff; margin: 0 0 12px }
 .reader-code { background: rgba(0,0,0,0.35); padding:12px; border-radius:8px; color:#d6f9ff; overflow:auto }
+
+@media (max-width: 600px) {
+  .reader-content {
+    max-width: 100%;
+    padding: 100px 20px 90px;
+  }
+
+  .reader-title { font-size: 17px; letter-spacing: 1px; }
+  .reader-header { padding: 14px 18px; }
+  .reader-article p { font-size: 17px; }
+}
 
 
 /* ─── Loading state ─── */

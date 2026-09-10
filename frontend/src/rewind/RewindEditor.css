@@ -1,0 +1,41 @@
+.rewind-editor { position: fixed; inset: 0; z-index: 1200; width: 100vw; min-height: 100dvh; box-sizing: border-box; overflow: auto; padding: 24px; background: #0c0e14; color: #e8e0cc; font-family: 'Crimson Pro', Georgia, serif; }
+.rewind-editor__header, .rewind-editor__layout { width: 100%; max-width: none; margin: 0 auto; }
+.rewind-editor__header { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 18px; }
+.rewind-editor h1 { margin: 0; font-family: 'Cinzel', serif; font-size: 24px; color: #dcc070; }
+.rewind-editor p { margin: 4px 0; color: rgba(220,195,145,.65); }
+.rewind-editor button, .rewind-editor input, .rewind-editor textarea { font: inherit; }
+.rewind-editor button, .rewind-editor input, .rewind-editor textarea { border: 1px solid rgba(210,170,80,.25); border-radius: 4px; background: rgba(18,20,30,.9); color: #e8e0cc; }
+.rewind-editor button { padding: 9px 13px; cursor: pointer; }
+.rewind-editor__header button { border-radius: 50px; }
+.rewind-editor__error { max-width: 1180px; margin: 0 auto 14px; padding: 10px; color: #f07864; border: 1px solid rgba(240,120,100,.45); }
+.rewind-editor__layout { display: grid; grid-template-columns: 280px minmax(0,1fr); min-height: calc(100dvh - 120px); border: 1px solid rgba(210,170,80,.2); background: rgba(18,20,30,.72); }
+.rewind-editor__list { min-width: 0; padding: 16px; border-right: 1px solid rgba(210,170,80,.16); overflow-y: auto; }
+.rewind-editor__list button { display: block; width: 100%; margin-bottom: 5px; text-align: left; border-color: transparent; background: transparent; }
+.rewind-editor__list button.active, .rewind-editor__list button:hover { border-color: rgba(210,170,80,.3); background: rgba(210,170,80,.1); }
+.rewind-editor__list .rewind-editor__new { margin-bottom: 18px; color: #dcc070; border-color: rgba(210,170,80,.3); text-align: center; }
+.rewind-editor__main { min-width: 0; padding: 24px; display: grid; gap: 16px; align-content: start; }
+.rewind-editor label { display: grid; gap: 5px; color: rgba(220,195,145,.72); font-size: 14px; }
+.rewind-editor input { padding: 9px; }
+.rewind-editor textarea { width: 100%; min-height: 70px; padding: 10px; resize: vertical; }
+.rewind-editor__fields { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px; }
+.rewind-editor__short { min-height: 62px !important; }
+.rewind-editor__content { min-height: min(52vh, 620px) !important; font-family: 'Courier New', monospace; line-height: 1.5; }
+.rewind-editor__checkbox { display: flex !important; align-items: center; gap: 8px; }
+.rewind-editor__checkbox input { width: auto; }
+.rewind-editor__actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: #dcc070; }
+.rewind-editor__save { background: rgba(210,170,80,.18) !important; border-color: rgba(210,170,80,.5) !important; color: #f0d58b !important; }
+.rewind-editor__save:disabled { opacity: .45; cursor: default; }
+.rewind-editor__generated { align-self: end; color: rgba(220,195,145,.5); font-size: 12px; line-height: 1.6; }
+.rewind-editor__people { display: block; padding: 0; border: 1px solid rgba(210,170,80,.18); background: rgba(18,20,30,.45); }
+.rewind-editor__people summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px; cursor: pointer; color: #dcc070; font-size: 16px; }
+.rewind-editor__people summary span { color: rgba(220,195,145,.55); font-size: 12px; }
+.rewind-editor__people summary::marker { color: #dcc070; }
+.rewind-editor__people-body { display: grid; gap: 8px; padding: 0 12px 12px; }
+.rewind-editor__search { width: 100%; box-sizing: border-box; }
+.rewind-editor__user { display: grid; gap: 4px; padding: 8px 0; border-top: 1px solid rgba(210,170,80,.1); }
+.rewind-editor__access { display: flex !important; align-items: center; gap: 6px; color: #e8e0cc !important; }
+.rewind-editor__access small { color: rgba(220,195,145,.45); }
+.rewind-editor__character { display: flex !important; align-items: center; gap: 6px; padding-left: 24px; color: rgba(220,195,145,.75) !important; }
+.rewind-editor__access input, .rewind-editor__character input { width: auto; }
+.rewind-editor__apply-people { display: block; width: calc(100% - 24px); margin: 0 12px 12px; background: rgba(210,170,80,.18) !important; border-color: rgba(210,170,80,.5) !important; color: #f0d58b !important; }
+@media (max-width: 700px) { .rewind-editor { padding: 12px; } .rewind-editor__layout { grid-template-columns: 1fr; min-height: 0; } .rewind-editor__list { max-height: 220px; border-right: 0; border-bottom: 1px solid rgba(210,170,80,.16); } .rewind-editor__main { padding: 16px; } .rewind-editor__fields { grid-template-columns: 1fr; } .rewind-editor__actions { align-items: stretch; flex-direction: column; } .rewind-editor__content { min-height: 42vh !important; } }

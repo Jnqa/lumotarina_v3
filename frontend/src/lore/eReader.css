@@ -1,5 +1,5 @@
 /* ─── Шрифт ─────────────────────────────────────────────────────────────────── */
-@import url('https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,600;0,700;1,400&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Tinos:ital,wght@0,400;0,700;1,400&family=UnifrakturCook:wght@700&display=swap');
 
 /* ─── CSS-переменные: светлая тема (по умолчанию) ───────────────────────────── */
 :root {
@@ -39,7 +39,7 @@
 /* ─── Базовые стили ─────────────────────────────────────────────────────────── */
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
-body { font-family: 'EB Garamond', serif; }
+body { font-family: 'Tinos', Georgia, serif; }
 
 /* ═══════════════════════════════════════════════════════════════════════════ */
 /* ─── BOOKS LIST VIEW ─────────────────────────────────────────────────────── */
@@ -387,7 +387,7 @@ body { font-family: 'EB Garamond', serif; }
   border: none;
   background: transparent;
   color: var(--text);
-  font-family: 'EB Garamond', serif;
+  font-family: 'Tinos', Georgia, serif;
   font-size: 14px;
   text-align: left;
   cursor: pointer;
@@ -603,7 +603,7 @@ body { font-family: 'EB Garamond', serif; }
   border: 1px solid var(--border);
   background: transparent;
   color: var(--text);
-  font-family: 'EB Garamond', serif;
+  font-family: 'Tinos', Georgia, serif;
   font-size: 14px;
   cursor: pointer;
   border-radius: 4px;
@@ -793,9 +793,11 @@ body { font-family: 'EB Garamond', serif; }
   --np-ink-muted:      #2e1a08;
   --np-accent-bar:     #5a2a08;
   --np-line:           rgba(15, 10, 4, 0.09);
-  --np-noise-opacity:  0.10;
-  --np-vignette:       rgba(0, 0, 0, 0.08);
-  --np-stain-opacity:  0;
+  --np-noise-opacity:  0.14;
+  --np-vignette:       rgba(0, 0, 0, 0.12);
+  --np-stain-opacity:  0.45;
+  --np-fiber:          rgba(84, 55, 20, 0.055);
+  --np-edge:           rgba(75, 42, 10, 0.18);
   --np-separator-bg:   #2e1a08;
   --np-separator-text: rgba(255, 255, 255, 0.35);
   --np-divider:        rgba(255, 255, 255, 0.12);
@@ -810,9 +812,11 @@ body { font-family: 'EB Garamond', serif; }
   --np-ink-muted:      #3a2510;
   --np-accent-bar:     #7a3d10;
   --np-line:           rgba(24, 14, 4, 0.13);
-  --np-noise-opacity:  0.18;
-  --np-vignette:       rgba(0, 0, 0, 0.18);
+  --np-noise-opacity:  0.23;
+  --np-vignette:       rgba(0, 0, 0, 0.24);
   --np-stain-opacity:  1;
+  --np-fiber:          rgba(53, 29, 7, 0.11);
+  --np-edge:           rgba(45, 22, 4, 0.28);
   --np-separator-bg:   #1a1208;
   --np-separator-text: rgba(255, 255, 255, 0.28);
   --np-divider:        rgba(255, 255, 255, 0.10);
@@ -825,16 +829,38 @@ body { font-family: 'EB Garamond', serif; }
   padding: 22px 20px 20px;
   position: relative;
   overflow: hidden;
-  font-family: 'EB Garamond', 'Georgia', serif;
-  background-image: repeating-linear-gradient(
-    to bottom,
-    transparent 0px,
-    transparent 22px,
-    var(--np-line) 22px,
-    var(--np-line) 23px
-  );
+  font-family: 'Tinos', Georgia, serif;
+  background-image:
+    linear-gradient(97deg, transparent 0%, rgba(255, 255, 235, 0.16) 47%, transparent 74%),
+    /* repeating-linear-gradient(112deg, transparent 0 7px, var(--np-fiber) 7px 8px, transparent 8px 19px), */
+    repeating-linear-gradient(23deg, transparent 0 13px, rgba(255, 255, 235, 0.10) 13px 14px, transparent 14px 29px);
 }
 .np-paper.alt { background-color: var(--np-paper-2); }
+
+.np-paper::before,
+.np-paper::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.np-paper::before {
+  z-index: 1;
+  opacity: 0.8;
+  background:
+    radial-gradient(ellipse at 12% 18%, rgba(112, 67, 18, 0.12) 0 1px, transparent 2px),
+    radial-gradient(ellipse at 78% 72%, rgba(112, 67, 18, 0.10) 0 2px, transparent 3px),
+    radial-gradient(ellipse at 45% 38%, rgba(112, 67, 18, 0.08) 0 1px, transparent 2px);
+  background-size: 97px 113px, 151px 137px, 181px 157px;
+  mix-blend-mode: multiply;
+}
+
+.np-paper::after {
+  z-index: 2;
+  background: radial-gradient(ellipse at center, transparent 53%, var(--np-edge) 100%);
+  box-shadow: inset 0 0 28px rgba(60, 31, 6, 0.12);
+}
 
 .np-noise {
   position: absolute;
@@ -863,7 +889,7 @@ body { font-family: 'EB Garamond', serif; }
   opacity: var(--np-stain-opacity);
 }
 
-.np-inner { position: relative; }
+.np-inner { position: relative; z-index: 3; }
 
 /* Шапка */
 .np-header {
@@ -884,7 +910,8 @@ body { font-family: 'EB Garamond', serif; }
   opacity: 0.4;
 }
 .np-header__name {
-  font-size: 20px;
+  font-family: 'UnifrakturCook', 'Old English Text MT', Georgia, serif;
+  font-size: 24px;
   font-weight: bold;
   color: var(--np-ink);
   letter-spacing: 2px;
@@ -925,7 +952,7 @@ body { font-family: 'EB Garamond', serif; }
 
 /* Типографика газеты */
 .np-h1 {
-  font-size: 23px;
+  font-size: 27px;
   font-weight: bold;
   color: var(--np-ink);
   margin: 0 0 10px;
@@ -933,13 +960,13 @@ body { font-family: 'EB Garamond', serif; }
   letter-spacing: -0.3px;
 }
 .np-h2 {
-  font-size: 16px;
+  font-size: 19px;
   font-weight: bold;
   color: var(--np-ink);
   margin: 14px 0 6px;
 }
 .np-h3 {
-  font-size: 11px;
+  font-size: 13px;
   font-weight: bold;
   color: var(--np-ink);
   margin: 14px 0 4px;
@@ -951,13 +978,14 @@ body { font-family: 'EB Garamond', serif; }
 .np-p {
   margin: 0 0 9px;
   color: var(--np-ink);
-  line-height: 1.68;
-  font-size: 14px;
-  text-align: justify;
+  line-height: 1.78;
+  font-size: 16px;
+  text-align: left;
+  font-weight: 500;
 }
 .np-p.italic {
   color: var(--np-ink-muted);
-  font-size: 12px;
+  font-size: 13px;
   font-style: italic;
   line-height: 1.55;
   margin: 8px 0;
@@ -975,8 +1003,8 @@ body { font-family: 'EB Garamond', serif; }
   border-left: 2px solid var(--np-accent-bar);
   font-style: italic;
   color: var(--np-ink-muted);
-  font-size: 13.5px;
-  line-height: 1.6;
+  font-size: 15px;
+  line-height: 1.7;
   background: rgba(0, 0, 0, 0.04);
 }
 

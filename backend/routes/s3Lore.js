@@ -11,7 +11,8 @@ const fetch = require('node-fetch');
 const S3_BASE_URL = process.env.S3_BASE_URL || 'https://7871309f-1cc3-4e52-b3e7-0092c8fa743f.selstorage.ru';
 const S3_LORE_PATH = '/lore/stories';
 const S3_CITIES_PATH = '/media/cities';
-const S3_WIKI_PATH = '/s3/lore/wiki';
+const S3_WIKI_PATH = '/lore/wiki';
+const WIKI_TYPE_FOLDERS = { home: 'home', character: 'characters', city: 'poi', building: 'buildings', clipping: 'clippings', timeline: 'timeline' };
 // /s3/media/cities_list
 
 /**
@@ -34,6 +35,37 @@ router.get('/lore', async (req, res) => {
     res.json(data);
   } catch (err) {
     console.error('Failed to fetch lore manifest:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+async function fetchWikiJson(path, res) {
+  try {
+    const response = await fetch(`${S3_BASE_URL}${S3_WIKI_PATH}/${path}`);
+    if (!response.ok) return res.status(response.status).json({ success: false, error: `S3 returned ${response.status}` });
+    return res.json(await response.json());
+  } catch (err) {
+    console.error('Failed to fetch wiki data:', err);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+}
+
+/** GET /get-lore/wiki */
+router.get('/wiki', (req, res) => fetchWikiJson('index.json', res));
+
+/** GET /get-lore/wiki/:type */
+router.get('/wiki/:type', (req, res) => fetchWikiJson(`${encodeURIComponent(req.params.type)}/index.json`, res));
+
+/** GET /get-lore/wiki/:type/:fileName */
+router.get('/wiki/:type/:fileName', async (req, res) => {
+  try {
+    const type = encodeURIComponent(WIKI_TYPE_FOLDERS[req.params.type] || req.params.type);
+    const fileName = encodeURIComponent(req.params.fileName);
+    const response = await fetch(`${S3_BASE_URL}${S3_WIKI_PATH}/${type}/${fileName}`);
+    if (!response.ok) return res.status(response.status).json({ success: false, error: `S3 returned ${response.status}` });
+    res.type('text/markdown').send(await response.text());
+  } catch (err) {
+    console.error('Failed to fetch wiki page:', err);
     res.status(500).json({ success: false, error: err.message });
   }
 });

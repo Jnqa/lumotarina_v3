@@ -1,0 +1,35 @@
+{
+  "type": "building",
+  "pages": [
+    {
+      "id": "Luminous.md",
+      "title": "Luminous",
+      "type": "building",
+      "fileName": "Luminous.md"
+    },
+    {
+      "id": "Академия Мирайна.md",
+      "title": "Академия Мирайна",
+      "type": "building",
+      "fileName": "Академия Мирайна.md"
+    },
+    {
+      "id": "банк Мурай Кор.md",
+      "title": "банк Мурай Кор",
+      "type": "building",
+      "fileName": "банк Мурай Кор.md"
+    },
+    {
+      "id": "бар Мусталивали.md",
+      "title": "бар Мусталивали",
+      "type": "building",
+      "fileName": "бар Мусталивали.md"
+    },
+    {
+      "id": "НейроКвантЛаб.md",
+      "title": "НейроКвантЛаб",
+      "type": "building",
+      "fileName": "НейроКвантЛаб.md"
+    }
+  ]
+}

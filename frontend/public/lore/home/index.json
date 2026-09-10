@@ -1,0 +1,11 @@
+{
+  "type": "home",
+  "pages": [
+    {
+      "id": "home.md",
+      "title": "home",
+      "type": "home",
+      "fileName": "home.md"
+    }
+  ]
+}

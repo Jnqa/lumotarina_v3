@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import './Rewind.css';
 import Reader from './components/reader';
+import RewindEditor from './RewindEditor';
 import { useSession } from '../hooks/useSession';
 
 interface RewindItem {
@@ -33,6 +34,14 @@ export default function Rewind() {
   const [loading, setLoading] = useState<boolean>(true);
   const [readerUrl, setReaderUrl] = useState<string | null>(null);
   const [readerOpen, setReaderOpen] = useState(false);
+  const [editorAllowed, setEditorAllowed] = useState(false);
+  const [editorOpen, setEditorOpen] = useState(false);
+
+  useEffect(() => {
+    fetch(`${API_BASE}/rewind-editor/access`, { credentials: 'include' })
+      .then(response => response.ok && setEditorAllowed(true))
+      .catch(() => setEditorAllowed(false));
+  }, []);
 
   // Apply body bg class (same pattern as mainPage)
   useEffect(() => {
@@ -90,15 +99,17 @@ export default function Rewind() {
 
   const allowedItems = useMemo(() => {
     if (!items) return [];
-    const userId = String(sessionUser?.userId || sessionUser?.tgId || '').trim();
+    const tgId = String(sessionUser?.tgId || '').trim();
+    const userId = String(sessionUser?.userId || '').trim();
+    const candidateIds = [tgId, userId].filter(Boolean);
 
     return items.filter((item) => {
-      if (item.public) return true;
-      if (item.allowedTgIds?.length && userId && item.allowedTgIds.includes(userId)) return true;
-      if (item.allowedUserIds?.length && userId && item.allowedUserIds.includes(userId)) return true;
+      if (item.public || editorAllowed) return true;
+      if (candidateIds.some(id => item.allowedTgIds?.includes(id))) return true;
+      if (candidateIds.some(id => item.allowedUserIds?.includes(id))) return true;
       return false;
     });
-  }, [items, sessionUser]);
+  }, [editorAllowed, items, sessionUser]);
 
   // If items include charactersID entries like "ownerId.charId", fetch their names from backend
   useEffect(() => {
@@ -163,7 +174,10 @@ export default function Rewind() {
           <h1>История игр</h1>
           <p>Записи и материалы сессий</p>
         </div>
-        <button className="rewind-back-btn" onClick={() => navigate('/')}>← Назад</button>
+        <div className="rewind-header-actions">
+          {editorAllowed && <button className="rewind-back-btn" onClick={() => setEditorOpen(true)}>Редактор</button>}
+          <button className="rewind-back-btn" onClick={() => navigate('/')}>← Назад</button>
+        </div>
       </div>
 
       {loading && <div className="rewind-message">Загрузка...</div>}
@@ -227,6 +241,8 @@ export default function Rewind() {
           <Reader url={readerUrl} onClose={closeReader} />
         </div>
       )}
+
+      {editorOpen && <RewindEditor onClose={() => setEditorOpen(false)} />}
     </div>
   );
 }

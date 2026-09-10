@@ -64,6 +64,7 @@ function renderInline(text: string): React.ReactNode {
 function renderDialogLine(
   text: string,
   color: string,
+  colors: Record<string, string>,
   key: number | string
 ): React.ReactNode {
   const breakIdx = text.indexOf('[/]');
@@ -75,13 +76,39 @@ function renderDialogLine(
       </p>
     );
   }
+  const parts: React.ReactNode[] = [];
   const colored = text.slice(0, breakIdx);
-  const normal = text.slice(breakIdx + 3); // после [/]
+  parts.push(<span key="colored-0" style={{ color }}>— {renderInline(colored)}</span>);
+
+  let cursor = breakIdx + 3;
+  let partIndex = 1;
+  const reopenRe = /\[([^\]]+)\]/g;
+  reopenRe.lastIndex = cursor;
+  let reopen: RegExpExecArray | null;
+  while ((reopen = reopenRe.exec(text)) !== null) {
+    if (reopen.index > cursor) {
+      parts.push(<span key={`normal-${partIndex++}`} className="prose-dialog__tail">{renderInline(text.slice(cursor, reopen.index))}</span>);
+    }
+
+    const reopenedColor = colors[reopen[1]] ?? 'var(--accent)';
+    const closeIdx = text.indexOf('[/]', reopen.index + reopen[0].length);
+    if (closeIdx === -1) {
+      parts.push(<span key={`colored-${partIndex++}`} style={{ color: reopenedColor }}>{renderInline(text.slice(reopen.index + reopen[0].length))}</span>);
+      cursor = text.length;
+      break;
+    }
+
+    parts.push(<span key={`colored-${partIndex++}`} style={{ color: reopenedColor }}>{renderInline(text.slice(reopen.index + reopen[0].length, closeIdx))}</span>);
+    cursor = closeIdx + 3;
+    reopenRe.lastIndex = cursor;
+  }
+
+  if (cursor < text.length) {
+    parts.push(<span key={`normal-${partIndex}`} className="prose-dialog__tail">{renderInline(text.slice(cursor))}</span>);
+  }
+
   return (
-    <p key={key} className="prose-dialog">
-      <span style={{ color }}>— {renderInline(colored)}</span>
-      <span className="prose-dialog__tail">{renderInline(normal)}</span>
-    </p>
+    <p key={key} className="prose-dialog">{parts}</p>
   );
 }
 
@@ -95,7 +122,8 @@ function renderProse(raw: string, colors: Record<string, string>): React.ReactNo
     if (!t) return null;
 
     // ~~~ жёсткий разрыв
-    if (t === '~~~') return (
+    // ~~~ или --- жёсткий разрыв
+    if (t === '~~~' || t === '---') return (
       <div key={i} className="prose-break-hard">
         <div className="prose-break-hard__line" />
         <div className="prose-break-hard__dots">
@@ -106,7 +134,8 @@ function renderProse(raw: string, colors: Record<string, string>): React.ReactNo
     );
 
     // ~~ лёгкий разрыв
-    if (t === '~~') return (
+    // ~~ или -- лёгкий разрыв
+    if (t === '~~' || t === '--') return (
       <div key={i} className="prose-break-soft">
         <div className="prose-break-soft__line" />
       </div>
@@ -122,7 +151,7 @@ function renderProse(raw: string, colors: Record<string, string>): React.ReactNo
     if (dm) {
       const color = colors[dm[1]] ?? 'var(--accent)';
       const text = dm[2].replace(/\n/g, ' ');
-      return renderDialogLine(text, color, i);
+      return renderDialogLine(text, color, colors, i);
     }
 
     if (/^# /.test(t))  return <h1 key={i} className="prose-h1">{t.replace(/^# /, '')}</h1>;

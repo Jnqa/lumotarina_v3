@@ -1,286 +1,123 @@
 import { useEffect, useState } from 'react';
 import { API_BASE } from '../utils/session';
 
-type LoreSection = {
-  id: string;
-  title: string;
-  url: string;
-  color?: string;
-};
+export type WikiPage = { id: string; title: string; type: string; fileName: string };
+type WikiIndex = { pages: WikiPage[] };
 
-type WikiSectionItem = {
-  id?: string;
-  name?: string;
-  title?: string;
-  filename?: string;
-  description?: string;
-  images?: string[];
-};
+function markdownToHtml(markdown: string) {
+  let html = markdown.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  html = html.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '');
 
-type SectionItem = string | WikiSectionItem;
+  const newspaperHeader = /^(?:(?:🗞|📆|📰|🖊)\s+[^\r\n]+\r?\n?){2,5}/.exec(html);
+  if (newspaperHeader) {
+    const headerLines = newspaperHeader[0].trim().split(/\r?\n/).map(line => {
+      const icon = line.slice(0, 2);
+      const text = line.slice(2).trim()
+        .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+        .replace(/_(.*?)_/g, '<em>$1</em>');
+      return `<div class="wiki-newspaper-header__line"><span>${icon}</span><span>${text}</span></div>`;
+    }).join('');
+    html = `<div class="wiki-newspaper-header">${headerLines}</div>${html.slice(newspaperHeader[0].length)}`;
+  }
 
-function simpleMarkdownToHtml(md: string) {
-  // Very small lightweight renderer: headings, bold, italics, links, code blocks, paragraphs, lists
-  let html = md
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
-
-  // code fences
-  html = html.replace(/```([\s\S]*?)```/g, (_m, code) => `<pre><code>${code}</code></pre>`);
-  // headings
-  html = html.replace(/^###### (.*)$/gm, '<h6>$1</h6>');
-  html = html.replace(/^##### (.*)$/gm, '<h5>$1</h5>');
-  html = html.replace(/^#### (.*)$/gm, '<h4>$1</h4>');
-  html = html.replace(/^### (.*)$/gm, '<h3>$1</h3>');
-  html = html.replace(/^## (.*)$/gm, '<h2>$1</h2>');
-  html = html.replace(/^# (.*)$/gm, '<h1>$1</h1>');
-  // bold/italic
-  html = html.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
-  html = html.replace(/\*(.*?)\*/g, '<em>$1</em>');
-  // links
-  html = html.replace(/\[(.*?)\]\((.*?)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
-  // unordered lists
-  html = html.replace(/^[-\*] (.*)$/gm, '<li>$1</li>');
-  html = html.replace(/(<li>[\s\S]*?<\/li>)(?![\s\S]*?<li>)/g, (m) => `<ul>${m}</ul>`);
-  // paragraphs (simple)
-  html = html.replace(/^(?!<h|<ul|<pre|<li|<blockquote)([^\n][^\n]+)$/gm, '<p>$1</p>');
-  // line breaks
-  html = html.replace(/\n/g, '\n');
-  return html;
+  html = html.replace(/```([\s\S]*?)```/g, (_match, code) => `<pre><code>${code}</code></pre>`);
+  html = html.replace(/^### (.*)$/gm, '<h3>$1</h3>').replace(/^## (.*)$/gm, '<h2>$1</h2>').replace(/^# (.*)$/gm, '<h1>$1</h1>');
+  html = html.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>').replace(/\*(.*?)\*/g, '<em>$1</em>');
+  html = html.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, '<img class="wiki-markdown-image" src="$2" alt="$1" loading="lazy" />');
+  html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+  html = html.replace(/^>\s?(.*)$/gm, '<blockquote>$1</blockquote>');
+  html = html.replace(/^[\-*] (.*)$/gm, '<li>$1</li>').replace(/(<li>[\s\S]*?<\/li>)(?![\s\S]*?<li>)/g, '<ul>$1</ul>');
+  return html.split(/\r?\n\r?\n/).map(block => /^<(h|ul|pre|blockquote|li|div class="wiki-newspaper-header")/.test(block.trim()) ? block : `<p>${block}</p>`).join('');
 }
 
-export default function LoreWiki() {
-  const [sections, setSections] = useState<LoreSection[] | null>(null);
-  const [activeSection, setActiveSection] = useState<LoreSection | null>(null);
-  const [items, setItems] = useState<SectionItem[]>([]);
+function WikiSkeleton() {
+  return <div className="wiki-skeleton" aria-label="Загрузка wiki">
+    <div className="wiki-skeleton__notice" />
+    <div className="wiki-skeleton__tabs"><span /><span /><span /><span /></div>
+    <div className="wiki-skeleton__links"><span /><span /><span /><span /><span /></div>
+    <div className="wiki-skeleton__rule" />
+    <div className="wiki-skeleton__title" />
+    <div className="wiki-skeleton__paragraph" /><div className="wiki-skeleton__paragraph short" />
+    <div className="wiki-skeleton__paragraph" /><div className="wiki-skeleton__paragraph medium" />
+  </div>;
+}
+
+export default function LoreWiki({ canEdit = false, onEdit }: { canEdit?: boolean; onEdit?: (page: WikiPage | null) => void }) {
+  const [catalog, setCatalog] = useState<WikiIndex | null>(null);
+  const [activeType, setActiveType] = useState('character');
+  const [activePage, setActivePage] = useState<WikiPage | null>(null);
   const [contentHtml, setContentHtml] = useState<string | null>(null);
-  const [title, setTitle] = useState<string>('');
-  const [images, setImages] = useState<string[] | null>(null);
-  const [viewer, setViewer] = useState<string | null>(null);
-  const [loadingSection, setLoadingSection] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  const openPage = (page: WikiPage) => {
+    setActivePage(page);
+    setContentHtml(null);
+    setError('');
+    fetch(`${API_BASE}/get-lore/wiki/${encodeURIComponent(page.type)}/${encodeURIComponent(page.fileName)}`)
+      .then(response => response.ok ? response.text() : Promise.reject(new Error(`S3 returned ${response.status}`)))
+      .then(markdown => setContentHtml(markdownToHtml(markdown)))
+      .catch(loadError => setError(`Не удалось загрузить страницу: ${loadError.message}`));
+  };
 
   useEffect(() => {
-    fetch(`${API_BASE}/get-lore/lore`)
-      .then((r) => {
-        if (!r.ok) throw new Error('no lore manifest');
-        return r.json();
+    fetch(`${API_BASE}/get-lore/wiki`)
+      .then(response => response.ok ? response.json() : Promise.reject(new Error('wiki unavailable')))
+      .then((data: WikiIndex) => {
+        setCatalog(data);
+        const first = data.pages.find(page => page.type === 'home') || data.pages.find(page => page.type === activeType) || data.pages[0];
+        if (first) setActiveType(first.type);
       })
-      .then((data: LoreSection[]) => {
-        setSections(data);
-        setActiveSection(data[0] || null);
-      })
-      .catch(() => {
-        setSections([]);
-        setActiveSection(null);
-      });
+      .catch(loadError => { setCatalog({ pages: [] }); setError(`Не удалось загрузить wiki из S3: ${loadError.message}`); })
+      .finally(() => setLoading(false));
   }, []);
 
+  const typeOrder = ['home', 'character', 'city', 'building', 'clipping', 'timeline'];
+  const availableTypes = [...new Set(catalog?.pages.map(page => page.type) || [])];
+  const types = [
+    ...typeOrder.filter(type => availableTypes.includes(type)),
+    ...availableTypes.filter(type => !typeOrder.includes(type)),
+  ];
+  const pages = catalog?.pages.filter(page => page.type === activeType) || [];
+
   useEffect(() => {
-    if (!activeSection) {
-      setItems([]);
-      return;
-    }
+    if (!activePage && pages[0]) openPage(pages[0]);
+  }, [activeType, catalog]);
 
-    setLoadingSection(true);
-    setItems([]);
-    fetch(activeSection.url)
-      .then(async (r) => {
-        if (!r.ok) throw new Error('failed to load section');
-        return r.json();
-      })
-      .then((data) => {
-        if (Array.isArray(data)) {
-          setItems(data);
-        } else if (data && Array.isArray((data as any).items)) {
-          setItems((data as any).items);
-        } else {
-          setItems([]);
-        }
-      })
-      .catch(() => {
-        setItems([]);
-      })
-      .finally(() => {
-        setLoadingSection(false);
-      });
-  }, [activeSection]);
-
-  const normalizeDescriptionPath = (description: string) => {
-    if (description.startsWith('/images/media/cities/')) {
-      return description.replace('/images/media/cities/', '/s3/media/cities/');
-    }
-    return description;
+  const typeLabel: Record<string, string> = {
+    home: 'Главная',
+    character: 'Персонажи',
+    city: 'Места и города',
+    building: 'Здания',
+    clipping: 'Вырезки',
+    timeline: 'Хронология',
+  };
+  const typeIcon: Record<string, string> = {
+    home: '⌂',
+    clipping: '▤',
+    timeline: '◷',
   };
 
-  const getDisplayName = (item: SectionItem) => {
-    if (typeof item === 'string') return item.replace(/\.md$/i, '');
-    return item.title || item.name || item.filename || item.id || 'Без имени';
-  };
+  if (loading) return <div className="wiki-root"><WikiSkeleton /></div>;
 
-  const openRemoteMarkdown = (path: string, label: string) => {
-    setContentHtml(null);
-    setTitle(label);
-    setImages(null);
-    setViewer(null);
-
-    const url = encodeURI(normalizeDescriptionPath(path));
-
-    fetch(url)
-      .then(async (r) => {
-        const ct = (r.headers.get('content-type') || '').toLowerCase();
-        const text = await r.text();
-        if (ct.includes('text/html') || text.trim().toLowerCase().startsWith('<!doctype html')) {
-          throw new Error('not-found-html');
-        }
-        if (!r.ok) throw new Error('failed');
-        return text;
-      })
-      .then((md) => setContentHtml(simpleMarkdownToHtml(md)))
-      .catch((err) => {
-        console.warn('failed to load lore file', err);
-        setContentHtml(`<p>Не удалось загрузить файл: ${err.message || 'неизвестная ошибка'}</p>`);
-      });
-  };
-
-  const openFile = (category: string, filename: string) => {
-    setContentHtml(null);
-    setTitle(filename);
-    setViewer(null);
-    const enc = encodeURIComponent(filename);
-    const tryPath = (p: string) =>
-      fetch(p).then(async (r) => {
-        const ct = (r.headers.get('content-type') || '').toLowerCase();
-        const text = await r.text();
-        if (ct.includes('text/html') || text.trim().toLowerCase().startsWith('<!doctype html')) {
-          throw new Error('not-found-html');
-        }
-        if (!r.ok) throw new Error('failed');
-        return text;
-      });
-
-    const primary = `/lore/${category}/${enc}`;
-    const fallback = `/lore/${category}/${filename}`;
-
-    tryPath(primary)
-      .catch((err) => {
-        if (err && err.message === 'not-found-html') {
-          return tryPath(fallback);
-        }
-        throw err;
-      })
-      .then((md) => {
-        setContentHtml(simpleMarkdownToHtml(md));
-        const base = filename.replace(/\.md$/i, '');
-        const encBase = encodeURIComponent(base);
-        fetch(`/lore/${category}/${encBase}/images.json`)
-          .then((r) => {
-            if (!r.ok) throw new Error('no images');
-            return r.json();
-          })
-          .then((arr: string[]) => {
-            const paths = arr.map((n) => `/lore/${category}/${encBase}/${n}`);
-            setImages(paths);
-          })
-          .catch(() => setImages(null));
-      })
-      .catch((err) => {
-        console.warn('failed to load lore file', err);
-        setContentHtml(`<p>Не удалось загрузить файл: ${err.message || 'неизвестная ошибка'}</p>`);
-      });
-  };
-
-  const openItem = (item: SectionItem) => {
-    if (!activeSection) return;
-
-    if (typeof item === 'string') {
-      openFile(activeSection.id, item);
-      return;
-    }
-
-    if (item.description) {
-      openRemoteMarkdown(item.description, getDisplayName(item));
-      return;
-    }
-
-    if (item.filename) {
-      openFile(activeSection.id, item.filename);
-      return;
-    }
-
-    if (item.id) {
-      openRemoteMarkdown(`/s3/media/cities/${encodeURIComponent(item.id)}.md`, getDisplayName(item));
-    }
-  };
-
-  if (!sections) return <div className="wiki-root">Loading...</div>;
-
-  return (
-    <div className="wiki-root">
-      <h2>Вики</h2>
-      <div className="wiki-info">⚠ 📰 газетные статьи не актуальны. <br />✍ Лор в процессе обновления.📒</div>
-      <div className="wiki-topbar">
-        <div className="wiki-tabs">
-          {sections.map((section) => (
-            <button
-              key={section.id}
-              className={`wiki-tab ${activeSection?.id === section.id ? 'active' : ''}`}
-              style={section.color ? { borderColor: section.color } : undefined}
-              onClick={() => setActiveSection(section)}
-            >
-              {section.title}
-            </button>
-          ))}
-        </div>
-        <div className="wiki-inline-list">
-          {loadingSection ? (
-            <div className="wiki-empty">Загрузка списка...</div>
-          ) : items.length > 0 ? (
-            items.map((item, index) => (
-              <button
-                key={`${getDisplayName(item)}-${index}`}
-                className="wiki-link"
-                onClick={() => openItem(item)}
-              >
-                {getDisplayName(item)}
-              </button>
-            ))
-          ) : (
-            <div className="wiki-empty">Выберите раздел, чтобы загрузить список.</div>
-          )}
-        </div>
+  return <div className="wiki-root">
+    <div className="wiki-info">Лор в процессе обновления.</div>
+    {error && <div className="wiki-error">{error}</div>}
+    <div className="wiki-topbar">
+      <div className="wiki-tabs">
+        {types.map(type => <button key={type} className={`wiki-tab ${activeType === type ? 'active' : ''}`} title={typeLabel[type] || type} aria-label={typeLabel[type] || type} onClick={() => { setActiveType(type); setActivePage(null); setContentHtml(null); }}>{typeIcon[type] ? <span className="wiki-tab__icon" aria-hidden="true">{typeIcon[type]}</span> : typeLabel[type] || type}</button>)}
       </div>
-
-      <hr className="wiki-sep" />
-
-      <main className="wiki-content">
-        {title && <h3 className="wiki-title">{title}</h3>}
-        {images && images.length > 0 && (
-          <div className="wiki-gallery">
-            {images.map((src) => (
-              <img
-                key={src}
-                src={src}
-                className="wiki-thumb"
-                alt=""
-                onClick={() => setViewer(src)}
-              />
-            ))}
-          </div>
-        )}
-
-        {contentHtml ? (
-          <div className="wiki-article" dangerouslySetInnerHTML={{ __html: contentHtml }} />
-        ) : (
-          <div className="wiki-empty">Выберите элемент сверху, чтобы прочитать</div>
-        )}
-
-        {viewer && (
-          <div className="wiki-viewer" onClick={() => setViewer(null)}>
-            <img src={viewer} alt="full" />
-          </div>
-        )}
-      </main>
+      <div className="wiki-inline-list">
+        {pages.map(page => <button key={page.id} className="wiki-link" onClick={() => openPage(page)}>{page.title}</button>)}
+      </div>
     </div>
-  );
+    <hr className="wiki-sep" />
+    <main className="wiki-content">
+      <div className="wiki-title-row">
+        {activePage && <h3 className="wiki-title">{activePage.title}</h3>}
+        {canEdit && <button className="wiki-edit-button" onClick={() => onEdit?.(activePage)}>Редактировать</button>}
+      </div>
+      {contentHtml ? <div className={`wiki-article${activeType === 'clipping' ? ' wiki-article--newspaper' : ''}`} dangerouslySetInnerHTML={{ __html: contentHtml }} /> : <div className="wiki-empty">{error ? 'Страница недоступна' : 'Загрузка страницы...'}</div>}
+    </main>
+  </div>;
 }

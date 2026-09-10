@@ -7,18 +7,29 @@
 Создайте `.env` файл в папке `backend`:
 
 ```env
-# ОБЯЗАТЕЛЬНО ИЗМЕНИТЬ ЭТИ ЗНАЧЕНИЯ!
-JWT_SECRET=your-ultra-secret-key-at-least-32-characters-long-change-me-now
-ADMIN_PANEL_PASSWORD=super-secret-admin-password
+NODE_ENV=development
+JWT_SECRET=replace-with-a-long-random-secret
+ADMIN_PANEL_PASSWORD=replace-with-a-local-password
+CORS_ORIGIN=http://localhost:5173
 
-# Остальное
-NODE_ENV=production
-PORT=3111
-FIREBASE_DB_URL=https://your-project.firebasedatabase.app
-CORS_ORIGIN=https://yourdomain.com,https://www.yourdomain.com
+FIREBASE_PROJECT_ID=your-project-id
+FIREBASE_PRIVATE_KEY_ID=your-private-key-id
+FIREBASE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\\n...\\n-----END PRIVATE KEY-----\\n"
+FIREBASE_CLIENT_ID=your-client-id
+FIREBASE_CLIENT_EMAIL=firebase-adminsdk@example.iam.gserviceaccount.com
+FIREBASE_DATABASE_URL=https://your-project.firebasedatabase.app
 
-# Telegram (если используется)
-TELEGRAM_BOT_TOKEN=your_telegram_bot_token_here
+TELEGRAM_BOT_TOKEN=your-telegram-bot-token
+MASTERS=
+ADMINS=
+EDITOR_USERS=
+
+S3_ACCESS_KEY=your-access-key
+S3_SECRET_KEY=your-secret-key
+S3_ENDPOINT=https://your-s3-endpoint.example
+S3_PORT=443
+S3_REGION=eu-1
+S3_BUCKET=your-bucket
 ```
 
 ### 2. Docker Compose обновления

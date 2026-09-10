@@ -35,34 +35,46 @@ body.mainpage-bg::before {
   transform: translateZ(0);
 }
 
-/* ─── Splash / Loading screen ─── */
-.mainpage-loading-screen {
-  position: fixed;
-  inset: 0;
+/* ─── Header loading indicator ─── */
+.mainpage-loader {
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  bottom: 0;
+  height: 28px;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 28px;
-  background: #0c0e14;
-  z-index: 200;
-  /* opacity управляется JS-классом .fade-out */
-  transition: opacity 0.7s ease;
+  justify-content: flex-end;
+  gap: 4px;
+  pointer-events: none;
+  opacity: 1;
+  transition: opacity 0.5s ease;
 }
 
-.mainpage-loading-screen.fade-out {
+.mainpage-loader.fading {
   opacity: 0;
-  pointer-events: none;
+}
+
+.mainpage-loader-content {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  color: rgba(220, 195, 145, 0.62);
+  font-family: 'Cinzel', serif;
+  font-size: 10px;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
 }
 
 /* Rune */
 .loader-rune {
   font-family: 'Cinzel', serif;
-  font-size: 56px;
+  font-size: 20px;
   color: rgba(210, 170, 80, 0.85);
   -webkit-user-select: none;
   user-select: none;
-  animation: runePulse 2s ease-in-out infinite alternate;
+  animation: runePulse 1.4s ease-in-out infinite alternate;
   line-height: 1;
 }
 
@@ -71,25 +83,11 @@ body.mainpage-bg::before {
   to   { opacity: 1;    transform: scale(1.06); }
 }
 
-/* Phrase */
-.loader-phrase {
-  font-family: 'Cinzel', serif;
-  font-size: 11px;
-  letter-spacing: 3px;
-  color: rgba(210, 170, 80, 0.5);
-  text-transform: uppercase;
-  text-align: center;
-  min-height: 18px;
-  transition: opacity 0.4s ease;
-  padding: 0 24px;
-}
-
 /* Progress bar */
 .loader-bar-wrap {
-  width: 160px;
-  height: 2px;
+  width: 100%;
+  height: 3px;
   background: rgba(255, 255, 255, 0.07);
-  border-radius: 99px;
   overflow: hidden;
 }
 
@@ -127,7 +125,9 @@ body.mainpage-bg::before {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  min-height: 75px;
   padding: 14px 18px;
+  box-sizing: border-box;
   border-bottom: 1px solid rgba(210, 170, 80, 0.15);
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);

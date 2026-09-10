@@ -1,0 +1,31 @@
+.wiki-editor { height: 100%; overflow: auto; padding: 24px; background: var(--bg); color: var(--text); }
+.wiki-editor__toolbar { max-width: 1280px; margin: 0 auto 20px; display: flex; justify-content: space-between; gap: 12px; align-items: center; flex-wrap: nowrap; }
+.wiki-editor h1 { margin: 0; font-size: 26px; }
+.wiki-editor__toolbar span { color: var(--muted); font-size: 13px; }
+.wiki-editor__actions { display: flex; gap: 8px; }
+.wiki-editor__format-actions { display: flex; flex-wrap: nowrap; gap: 4px; margin-left: auto; white-space: nowrap; }
+.wiki-editor__format-actions button { min-width: 34px; width: 34px; height: 34px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.wiki-editor button, .wiki-editor select, .wiki-editor input, .wiki-editor textarea { font: inherit; }
+.wiki-editor button, .wiki-editor select, .wiki-editor input { border: 1px solid var(--border); border-radius: 4px; color: var(--text); background: var(--paper); padding: 9px 10px; }
+.wiki-editor button { cursor: pointer; }
+.wiki-editor__primary { background: var(--accent) !important; color: var(--paper) !important; border-color: var(--accent) !important; }
+.wiki-editor__error { max-width: 1280px; margin: 0 auto 16px; color: #d97070; border: 1px solid #d97070; padding: 12px; }
+.wiki-editor__workspace { max-width: 1280px; min-height: 520px; height: calc(100% - 100px); margin: auto; display: grid; grid-template-columns: 270px minmax(0, 1fr); border: 1px solid var(--border); background: var(--paper); }
+.wiki-editor__sidebar { padding: 16px; border-right: 1px solid var(--border); }
+.wiki-editor label { display: grid; gap: 6px; color: var(--muted); font-size: 13px; }
+.wiki-editor select, .wiki-editor input { width: 100%; box-sizing: border-box; }
+.wiki-editor__main { min-width: 0; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.wiki-editor__metadata { display: grid; grid-template-columns: 1fr 1fr 160px; gap: 12px; }
+.wiki-editor__body { flex: 1; min-height: 420px; resize: vertical; padding: 18px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); color: var(--text); font-family: 'Courier New', monospace; line-height: 1.6; }
+.wiki-editor.is-fullscreen { position: fixed; inset: 0; z-index: 30; height: 100vh; padding: 14px 18px; overflow: hidden; background: var(--bg); }
+.wiki-editor.is-fullscreen .wiki-editor__toolbar { max-width: none; margin-bottom: 10px; }
+.wiki-editor.is-fullscreen .wiki-editor__heading, .wiki-editor.is-fullscreen .wiki-editor__create-button { display: none; }
+.wiki-editor.is-fullscreen .wiki-editor__workspace { max-width: none; height: calc(100vh - 64px); min-height: 0; display: block; border: 0; }
+.wiki-editor.is-fullscreen .wiki-editor__sidebar, .wiki-editor.is-fullscreen .wiki-editor__metadata { display: none; }
+.wiki-editor.is-fullscreen .wiki-editor__main { height: 100%; padding: 0; }
+.wiki-editor.is-fullscreen .wiki-editor__body { height: 100%; min-height: 0; resize: none; }
+.wiki-editor__modal-backdrop { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: 20px; background: rgba(0, 0, 0, .5); }
+.wiki-editor__modal { width: min(520px, 100%); display: grid; gap: 14px; padding: 22px; background: var(--paper); color: var(--text); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 18px 60px rgba(0, 0, 0, .28); }
+.wiki-editor__url-row { display: flex; gap: 6px; }
+.wiki-editor__url-row input { flex: 1; min-width: 0; }
+@media (max-width: 700px) { .wiki-editor { padding: 12px; } .wiki-editor__toolbar { align-items: stretch; flex-direction: column; } .wiki-editor__format-actions { margin-left: 0; overflow-x: auto; padding-bottom: 3px; } .wiki-editor__actions { margin-left: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } .wiki-editor__actions button { width: 100%; } .wiki-editor__workspace { height: auto; grid-template-columns: 1fr; } .wiki-editor__sidebar { border-right: 0; border-bottom: 1px solid var(--border); } .wiki-editor__metadata { grid-template-columns: 1fr; } .wiki-editor.is-fullscreen { padding: 8px; } .wiki-editor.is-fullscreen .wiki-editor__toolbar { flex-direction: column; } .wiki-editor.is-fullscreen .wiki-editor__workspace { height: calc(100vh - 152px); } }

@@ -8,7 +8,11 @@ const bcrypt = require('bcryptjs');
 const { checkTelegramAuth } = require('./telegram');
 const jwt = require('jsonwebtoken');
 const { requireAuth } = require('./auth');
-const JWT_SECRET = process.env.JWT_SECRET || 'supersecret';
+const JWT_SECRET = process.env.JWT_SECRET;
+
+if (!JWT_SECRET) {
+  throw new Error('JWT_SECRET must be configured');
+}
 
 const app = express();
 app.use(express.json());
@@ -26,6 +30,8 @@ const charactersRouter = require('./characters');
 const classesRouter = require('./classes');
 const storyRouter = require('./routes/characterStory');
 const s3LoreRouter = require('./routes/s3Lore');
+const loreEditorRouter = require('./routes/loreEditor');
+const rewindEditorRouter = require('./routes/rewindEditor');
 
 // CORS setup (must be before routes)
 const allowedOrigins = process.env.CORS_ORIGIN 
@@ -60,6 +66,8 @@ app.use('/characters', charactersRouter);
 app.use('/classes', classesRouter);
 app.use('/story', storyRouter);
 app.use('/get-lore', s3LoreRouter);
+app.use('/lore-editor', loreEditorRouter);
+app.use('/rewind-editor', rewindEditorRouter);
 
 // Endpoint: получить публичные данные пользователя по tg_id
 app.get('/auth/user/:id', async (req, res) => {

@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import "./ClassPreviewSkills.css";
-import ElBadge from "../components/ElBadge";
 
 type AbilityMap = Record<string, number>;
 
@@ -300,7 +299,21 @@ export default function ClassPreviewSkills({ className }: { className: string })
     <div className="class-preview">
       {data.hidden && <span className="secret-badge">🔒 Секретный класс</span>}
 
-      {isVersion2 && <ElBadge elements={elementBlocks} label="Стихии" />}
+      {isVersion2 && (
+        <div className="element-banner">
+          <div className="element-badge-icon">✦</div>
+          <div className="element-badge-text">
+            <div className="element-label">Стихии</div>
+            <div className="element-value">
+              {elementBlocks.length > 0
+                ? elementBlocks
+                    .map(block => `${ELEMENT_META[block.element || ""]?.icon || ""} ${block.element_name || block.element || ""}`)
+                    .join(", ")
+                : "Нет данных"}
+            </div>
+          </div>
+        </div>
+      )}
 
       {isVersion2 && availableElements.length > 0 && (
         <div className="element-buttons">

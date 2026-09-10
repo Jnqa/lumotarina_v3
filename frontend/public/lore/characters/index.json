@@ -1,0 +1,179 @@
+{
+  "type": "character",
+  "pages": [
+    {
+      "id": "Александра «Аляха» Хардеман.md",
+      "title": "Александра «Аляха» Хардеман",
+      "type": "character",
+      "fileName": "Александра «Аляха» Хардеман.md"
+    },
+    {
+      "id": "Алиа Мон.md",
+      "title": "Алиа Мон",
+      "type": "character",
+      "fileName": "Алиа Мон.md"
+    },
+    {
+      "id": "Анатолий Крамаров.md",
+      "title": "Анатолий Крамаров",
+      "type": "character",
+      "fileName": "Анатолий Крамаров.md"
+    },
+    {
+      "id": "Аркадий Горин.md",
+      "title": "Аркадий Горин",
+      "type": "character",
+      "fileName": "Аркадий Горин.md"
+    },
+    {
+      "id": "Ваня Седой.md",
+      "title": "Ваня Седой",
+      "type": "character",
+      "fileName": "Ваня Седой.md"
+    },
+    {
+      "id": "Виктор «Старик» Крафтов.md",
+      "title": "Виктор «Старик» Крафтов",
+      "type": "character",
+      "fileName": "Виктор «Старик» Крафтов.md"
+    },
+    {
+      "id": "Гриша Ровный.md",
+      "title": "Гриша Ровный",
+      "type": "character",
+      "fileName": "Гриша Ровный.md"
+    },
+    {
+      "id": "Дарина «Дьявол» Волкова.md",
+      "title": "Дарина «Дьявол» Волкова",
+      "type": "character",
+      "fileName": "Дарина «Дьявол» Волкова.md"
+    },
+    {
+      "id": "Джуди Люрен.md",
+      "title": "Джуди Люрен",
+      "type": "character",
+      "fileName": "Джуди Люрен.md"
+    },
+    {
+      "id": "Джулия Пеппер.md",
+      "title": "Джулия Пеппер",
+      "type": "character",
+      "fileName": "Джулия Пеппер.md"
+    },
+    {
+      "id": "Инк Дринкер.md",
+      "title": "Инк Дринкер",
+      "type": "character",
+      "fileName": "Инк Дринкер.md"
+    },
+    {
+      "id": "Капитан Лев Сидоров.md",
+      "title": "Капитан Лев Сидоров",
+      "type": "character",
+      "fileName": "Капитан Лев Сидоров.md"
+    },
+    {
+      "id": "Карл Крошев.md",
+      "title": "Карл Крошев",
+      "type": "character",
+      "fileName": "Карл Крошев.md"
+    },
+    {
+      "id": "Леонард Пуровский.md",
+      "title": "Леонард Пуровский",
+      "type": "character",
+      "fileName": "Леонард Пуровский.md"
+    },
+    {
+      "id": "Лесник.md",
+      "title": "Лесник",
+      "type": "character",
+      "fileName": "Лесник.md"
+    },
+    {
+      "id": "Марк Моран.md",
+      "title": "Марк Моран",
+      "type": "character",
+      "fileName": "Марк Моран.md"
+    },
+    {
+      "id": "Мэд Мартони.md",
+      "title": "Мэд Мартони",
+      "type": "character",
+      "fileName": "Мэд Мартони.md"
+    },
+    {
+      "id": "Мэтью Мартынов.md",
+      "title": "Мэтью Мартынов",
+      "type": "character",
+      "fileName": "Мэтью Мартынов.md"
+    },
+    {
+      "id": "Никола Нектар.md",
+      "title": "Никола Нектар",
+      "type": "character",
+      "fileName": "Никола Нектар.md"
+    },
+    {
+      "id": "Нэстия Мартынова.md",
+      "title": "Нэстия Мартынова",
+      "type": "character",
+      "fileName": "Нэстия Мартынова.md"
+    },
+    {
+      "id": "профессор Вийтас.md",
+      "title": "профессор Вийтас",
+      "type": "character",
+      "fileName": "профессор Вийтас.md"
+    },
+    {
+      "id": "Рамина Мон.md",
+      "title": "Рамина Мон",
+      "type": "character",
+      "fileName": "Рамина Мон.md"
+    },
+    {
+      "id": "Рикардо «Рико» Морель.md",
+      "title": "Рикардо «Рико» Морель",
+      "type": "character",
+      "fileName": "Рикардо «Рико» Морель.md"
+    },
+    {
+      "id": "Сайла Керн.md",
+      "title": "Сайла Керн",
+      "type": "character",
+      "fileName": "Сайла Керн.md"
+    },
+    {
+      "id": "Самара Моран.md",
+      "title": "Самара Моран",
+      "type": "character",
+      "fileName": "Самара Моран.md"
+    },
+    {
+      "id": "Сандра Синицина.md",
+      "title": "Сандра Синицина",
+      "type": "character",
+      "fileName": "Сандра Синицина.md"
+    },
+    {
+      "id": "Сущность Эхо Разлома.md",
+      "title": "Сущность Эхо Разлома",
+      "type": "character",
+      "fileName": "Сущность Эхо Разлома.md"
+    },
+    {
+      "id": "Чокнутый Учёный.md",
+      "title": "Чокнутый Учёный",
+      "type": "character",
+      "fileName": "Чокнутый Учёный.md"
+    },
+    {
+      "id": "Элион Хэйв.md",
+      "title": "Элион Хэйв",
+      "type": "character",
+      "fileName": "Элион Хэйв.md"
+    }
+  ]
+}

@@ -1,5 +1,5 @@
 #root {
-  width: 390px;
+  width: 100%;
 }
 
 .body {
@@ -18,6 +18,9 @@ body.profile-bg {
 }
 
 .intro {
+  width: min(100%, 680px);
+  box-sizing: border-box;
+  margin: 0 auto;
   padding-bottom: env(safe-area-inset-bottom);
   font-size: 16px;
   line-height: 1.6;
@@ -27,6 +30,8 @@ body.profile-bg {
 .intro-tabs {
   position: relative;
   display: flex;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   justify-content: space-between;
   gap: 2px;
   padding: 2px;
@@ -38,7 +43,8 @@ body.profile-bg {
   border-radius: 18px 18px 0 0;
   border-bottom: 1px solid #fff2;
   z-index: 1;
-  max-width: 376px;
+  width: 100%;
+  box-sizing: border-box;
   overflow: hidden;
 }
 
@@ -47,7 +53,7 @@ body.profile-bg {
   color: #fff;
   z-index: 2;
   height: 32px;
-  width: 30vw;
+  width: auto;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -89,19 +95,19 @@ body.profile-bg {
 .intro-tabs-indicator[data-tab="base"] {
   transform: translateX(0px);
   background: rgba(0, 164, 214, 0.377);
-  width: 125px;
+  width: calc((100% - 4px) / 3);
 }
 
 .intro-tabs-indicator[data-tab="classes"] {
-  transform: translateX(135px);
+  transform: translateX(100%);
   background: rgba(7, 214, 0, 0.377);
-  width: 105px;
+  width: calc((100% - 4px) / 3);
 }
 
 .intro-tabs-indicator[data-tab="extra"] {
-  transform: translateX(250px);
+  transform: translateX(200%);
   background: rgba(214, 0, 214, 0.377);
-  width: 124px;
+  width: calc((100% - 4px) / 3);
 }
 
 .tab-panel {
@@ -203,8 +209,27 @@ body.profile-bg {
 
 .intro-content {
   /* padding: 1px; */
-  max-width: 680px;
-  margin: 0 auto;
+  width: 100%;
+}
+
+.extra-notice {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border: 1px solid rgba(214, 180, 90, 0.5);
+  border-radius: 12px;
+  background: rgba(70, 48, 12, 0.58);
+  color: #fff4d2;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.extra-notice code {
+  color: #ffe7a0;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.92em;
 }
 
 h1 {

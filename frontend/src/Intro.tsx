@@ -190,6 +190,13 @@ function Classes() {
 function Extra() {
   return (
     <>
+      <div className="extra-notice" role="note">
+        <strong>Раздел больше не актуален.</strong>
+        <span>
+          Просто старое наследие, которое мы оставили для истории. <p></p>
+          Новые материалы по миру и лору вы можете найти в разделе <a href="/lore/wiki">Wiki</a> или в <a href="/lore/stories">Историях</a>.
+        </span>
+      </div>
       <ExtraPage />
     </>
   );

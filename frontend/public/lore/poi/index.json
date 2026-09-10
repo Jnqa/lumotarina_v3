@@ -1,0 +1,107 @@
+{
+  "type": "city",
+  "pages": [
+    {
+      "id": "Белокронский залив.md",
+      "title": "Белокронский залив",
+      "type": "city",
+      "fileName": "Белокронский залив.md"
+    },
+    {
+      "id": "Белый Крон.md",
+      "title": "Белый Крон",
+      "type": "city",
+      "fileName": "Белый Крон.md"
+    },
+    {
+      "id": "Кивиград.md",
+      "title": "Кивиград",
+      "type": "city",
+      "fileName": "Кивиград.md"
+    },
+    {
+      "id": "Кутариновск.md",
+      "title": "Кутариновск",
+      "type": "city",
+      "fileName": "Кутариновск.md"
+    },
+    {
+      "id": "Лаулулахти.md",
+      "title": "Лаулулахти",
+      "type": "city",
+      "fileName": "Лаулулахти.md"
+    },
+    {
+      "id": "Лиймола.md",
+      "title": "Лиймола",
+      "type": "city",
+      "fileName": "Лиймола.md"
+    },
+    {
+      "id": "Люборг.md",
+      "title": "Люборг",
+      "type": "city",
+      "fileName": "Люборг.md"
+    },
+    {
+      "id": "Межозёрец.md",
+      "title": "Межозёрец",
+      "type": "city",
+      "fileName": "Межозёрец.md"
+    },
+    {
+      "id": "Мустальма.md",
+      "title": "Мустальма",
+      "type": "city",
+      "fileName": "Мустальма.md"
+    },
+    {
+      "id": "Несауаль.md",
+      "title": "Несауаль",
+      "type": "city",
+      "fileName": "Несауаль.md"
+    },
+    {
+      "id": "озеро Велемор.md",
+      "title": "озеро Велемор",
+      "type": "city",
+      "fileName": "озеро Велемор.md"
+    },
+    {
+      "id": "остров Тарина.md",
+      "title": "остров Тарина",
+      "type": "city",
+      "fileName": "остров Тарина.md"
+    },
+    {
+      "id": "Сауркельм.md",
+      "title": "Сауркельм",
+      "type": "city",
+      "fileName": "Сауркельм.md"
+    },
+    {
+      "id": "Сосново.md",
+      "title": "Сосново",
+      "type": "city",
+      "fileName": "Сосново.md"
+    },
+    {
+      "id": "Суоград.md",
+      "title": "Суоград",
+      "type": "city",
+      "fileName": "Суоград.md"
+    },
+    {
+      "id": "Тайвель.md",
+      "title": "Тайвель",
+      "type": "city",
+      "fileName": "Тайвель.md"
+    },
+    {
+      "id": "Тихоборье.md",
+      "title": "Тихоборье",
+      "type": "city",
+      "fileName": "Тихоборье.md"
+    }
+  ]
+}

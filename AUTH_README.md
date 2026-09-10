@@ -55,6 +55,9 @@ cat > backend/.env << EOF
 JWT_SECRET=$(openssl rand -base64 32)
 NODE_ENV=development
 ADMIN_PANEL_PASSWORD=your-admin-password
+
+# Comma-separated tgId values allowed to use the lore editor
+EDITOR_USERS=32832772
 EOF
 
 # 3. Запустить
