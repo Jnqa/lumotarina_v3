@@ -35,7 +35,7 @@ export default function StoryModal({ story, onContinue }: StoryModalProps) {
     <div className="cc-modal-overlay">
       <div className="cc-modal">
         <div className="cc-modal-title">История твоего героя</div>
-        <div className="cc-modal-subtitle">ЛЮМОТАРИНА · ПРЕДЫСТОРИЯ ПЕРСОНАЖА</div>
+        <div className="cc-modal-subtitle">ПРЕДЫСТОРИЯ ПЕРСОНАЖА</div>
         <div className="cc-story-text">
           {displayed}
           {!done && <span className="cc-story-cursor" />}

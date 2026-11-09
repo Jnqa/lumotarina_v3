@@ -12,7 +12,7 @@ interface GalleryItem {
 
 interface GalleryProps {
   onSelect?: (item: GalleryItem) => void
-  charId?: string // если есть, передаём, иначе ищем первого персонажа
+  charId?: string
 }
 
 type ActiveFilters = {
@@ -27,7 +27,7 @@ const BASE_URL =
 const TAG_GROUPS: Record<keyof ActiveFilters, string[]> = {
   race: ["human", "mait", "regalif", "shadowblood", "animalic"],
   gender: ["male", "female"],
-  hair: ["blonde", "brown", "black", "red", "white", "blue" ]
+  hair: ["blonde", "brown", "black", "red", "white", "blue"],
 }
 
 const TAG_LABELS: Record<string, string> = {
@@ -44,8 +44,10 @@ const TAG_LABELS: Record<string, string> = {
   red: "🟥",
   white: "⬜",
   pink: "🌸",
-  blue: "🟦"
+  blue: "🟦",
 }
+
+const FALLBACK_IMAGE = BASE_URL + "placeholder_error.jpg"
 
 function normalizePath(path: string) {
   return path.replace(/^\.\//, "")
@@ -56,162 +58,109 @@ export function Gallery({ onSelect, charId }: GalleryProps) {
   const [selected, setSelected] = useState<GalleryItem | null>(null)
   const [filters, setFilters] = useState<ActiveFilters>({ race: "human" })
   const [loading, setLoading] = useState(true)
+  const [userId, setUserId] = useState<string | null>(null)
 
-    // Получаем session и tgId via cookie-based session
-    let userId: string | null = null;
-    try {
-      // attempt silent fetch; handle failure by leaving userId null
-      // (we do this on demand inside handleSelect below as well)
-    } catch {}
-
-    async function handleSelect() {
-        if (!selected) return
-          // Optimistically notify parent so UI can update immediately
-          try {
-            onSelect?.(selected)
-          } catch (e) {
-            // ignore callback errors
-          }
-
-          // If no userId, attempt to detect session via cookie
-          if (!userId) {
-            try {
-              const s = await fetch('/auth/me', { credentials: 'include' });
-              if (s.ok) {
-                const sj = await s.json();
-                userId = sj?.success && sj.user ? (sj.user.tgId || sj.user.userId || null) : null;
-              }
-            } catch (e) { /* ignore */ }
-          }
-          if (!userId) {
-            console.warn("Нет userId — выбор применён локально")
-            return
-          }
-
-          try {
-            let targetCharId = charId
-
-            // if (!targetCharId) {
-            // // Получаем список персонажей
-            // const res = await fetch(`/user/${userId}`)
-            // const chars: Root = await res.json()
-            // const firstChar = chars.find(c => c !== null)
-            // if (!firstChar) {
-            //     console.error("Нет персонажей для пользователя")
-            //     return
-            // }
-            // targetCharId = String(firstChar.id)
-            // }
-
-            // POST выбранное изображение
-            const pictureUrl = BASE_URL + selected.path
-
-            // If targetCharId not provided, try to discover first character for user
-            if (!targetCharId) {
-              try {
-                const listRes = await fetch(`/user/${userId}`)
-                if (listRes.ok) {
-                  const chars = await listRes.json()
-                  if (Array.isArray(chars) && chars.length > 0) {
-                    const firstChar = chars.find((c: any) => c && (c.id || c.charId || c._id || c._remoteId))
-                    if (firstChar) targetCharId = String(firstChar.id || firstChar.charId || firstChar._id || firstChar._remoteId)
-                  }
-                }
-              } catch (e) {
-                // ignore discovery errors
-              }
-            }
-
-            if (!targetCharId) {
-              console.warn('Не удалось определить charId для сохранения на сервере — выбор применён локально')
-              return
-            }
-
-            const postRes = await fetch(`/user/${userId}/${targetCharId}/picture`, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ picture: pictureUrl })
-            })
-
-            let data = null
-            try { data = await postRes.json() } catch(e) { /* ignore non-json */ }
-            if (!postRes.ok || (data && data.success === false)) {
-              console.error("Ошибка при сохранении картинки", data || postRes.status)
-            } else {
-              console.log("Картинка сохранена на сервере")
-            }
-
-        } catch (e) {
-            console.error("Ошибка при выборе картинки", e)
+  // Получаем userId один раз при монтировании
+  useEffect(() => {
+    fetch("/auth/me", { credentials: "include" })
+      .then((r) => r.ok ? r.json() : null)
+      .then((data) => {
+        if (data?.success && data.user) {
+          setUserId(data.user.tgId || data.user.userId || null)
         }
-    }
+      })
+      .catch(() => {})
+  }, [])
 
+  // Загружаем изображения
   useEffect(() => {
     setLoading(true)
     fetch(`${BASE_URL}images.json`)
-      .then(r => r.json())
+      .then((r) => r.json())
       .then((data: GalleryItem[]) => {
-        setItems(
-          data.map(i => ({
-            ...i,
-            path: normalizePath(i.path),
-            thumb: normalizePath(i.thumb)
-          }))
+        // Дедупликация по id
+        const unique = Object.values(
+          data.reduce<Record<string, GalleryItem>>((acc, item) => {
+            acc[item.id] = {
+              ...item,
+              path: normalizePath(item.path),
+              thumb: normalizePath(item.thumb),
+            }
+            return acc
+          }, {})
         )
-        setLoading(false)
+        setItems(unique)
       })
-      .catch(() => setLoading(false))
+      .catch(() => {})
+      .finally(() => setLoading(false))
   }, [])
 
-    useEffect(() => {
-        fetch(`${BASE_URL}images.json`)
-            .then(r => r.json())
-            .then((data: GalleryItem[]) => {
-            const uniqueItems = Object.values(
-                data.reduce<Record<string, GalleryItem>>((acc, item) => {
-                const normalizedItem = {
-                    ...item,
-                    path: normalizePath(item.path),
-                    thumb: normalizePath(item.thumb),
-                }
-                acc[normalizedItem.id] = normalizedItem // дубли по id перезапишутся
-                return acc
-                }, {})
-            )
-
-            setItems(uniqueItems)
-            })
-        }, [])
-
-
   function selectTag(group: keyof ActiveFilters, tag: string) {
-    setFilters(prev => ({
+    setFilters((prev) => ({
       ...prev,
-      [group]: prev[group] === tag ? undefined : tag
+      [group]: prev[group] === tag ? undefined : tag,
     }))
   }
 
   const filtered = useMemo(() => {
-    return items.filter(item =>
+    return items.filter((item) =>
       Object.values(filters)
         .filter(Boolean)
-        .every(tag => item.tags.includes(tag!))
+        .every((tag) => item.tags.includes(tag!))
     )
   }, [items, filters])
 
-  const FALLBACK_IMAGE = BASE_URL + "placeholder_error.jpg"
+  async function handleSelect() {
+    if (!selected) return
 
-  console.log('Дубликаты по ID:', filtered.map(i => i.id).filter((id, index, self) => self.indexOf(id) !== index));
+    onSelect?.(selected)
+
+    let targetUserId = userId
+    if (!targetUserId) {
+      console.warn("Нет userId — выбор применён только локально")
+      return
+    }
+
+    let targetCharId = charId
+    if (!targetCharId) {
+      try {
+        const res = await fetch(`/user/${targetUserId}`)
+        if (res.ok) {
+          const chars = await res.json()
+          if (Array.isArray(chars)) {
+            const first = chars.find((c: any) => c && (c.id || c.charId))
+            if (first) targetCharId = String(first.id || first.charId)
+          }
+        }
+      } catch {}
+    }
+
+    if (!targetCharId) {
+      console.warn("Не удалось определить charId")
+      return
+    }
+
+    try {
+      await fetch(`/user/${targetUserId}/${targetCharId}/picture`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ picture: BASE_URL + selected.path }),
+      })
+    } catch (e) {
+      console.error("Ошибка при сохранении картинки", e)
+    }
+  }
 
   return (
     <div className="gallery-root">
-      <div className="filters-top">
+      {/* Фильтры */}
+      <div className="gallery-filters">
         {Object.entries(TAG_GROUPS).map(([group, tags]) => (
-          <div key={group} className="filter-row">
-            {tags.map(tag => (
+          <div key={group} className="gallery-filter-row">
+            {tags.map((tag) => (
               <button
                 key={tag}
-                className={filters[group as keyof ActiveFilters] === tag ? "gal-btn active" : "gal-btn"}
+                className={`gallery-filter-btn${filters[group as keyof ActiveFilters] === tag ? " active" : ""}`}
                 onClick={() => selectTag(group as keyof ActiveFilters, tag)}
               >
                 {TAG_LABELS[tag] ?? tag}
@@ -221,25 +170,30 @@ export function Gallery({ onSelect, charId }: GalleryProps) {
         ))}
       </div>
 
-      {loading && <div className="loading">Загрузка изображений...</div>}
-
-      {!loading && filtered.length === 0 && (
-        <div className="no-results">Нет изображений по выбранным фильтрам</div>
+      {loading && (
+        <div className="gallery-loading">
+          <span className="gallery-rune">✦</span>
+          Загрузка...
+        </div>
       )}
 
-      <div className="grid">
-        {filtered.map(item => (
+      {!loading && filtered.length === 0 && (
+        <div className="gallery-empty">Нет изображений по выбранным фильтрам</div>
+      )}
+
+      {/* Сетка */}
+      <div className="gallery-grid">
+        {filtered.map((item) => (
           <div
             key={item.id}
-            className="cell clickable"
+            className="gallery-cell"
             onClick={() => setSelected(item)}
           >
             <img
-              key={item.thumb} // Важно: при смене thumb элемент пересоздастся с нуля
               src={BASE_URL + item.thumb}
               alt={item.id}
               loading="lazy"
-              onError={e => {
+              onError={(e) => {
                 const img = e.currentTarget
                 if (img.src !== FALLBACK_IMAGE) img.src = FALLBACK_IMAGE
               }}
@@ -248,27 +202,20 @@ export function Gallery({ onSelect, charId }: GalleryProps) {
         ))}
       </div>
 
+      {/* Модалка */}
       {selected && (
-        <div className="modal" onClick={() => setSelected(null)}>
-          <div className="modal-content" onClick={e => e.stopPropagation()}>
-            <button className="close-btn" onClick={() => setSelected(null)}>
-              ✕
-            </button>
-
+        <div className="gallery-modal-overlay" onClick={() => setSelected(null)}>
+          <div className="gallery-modal" onClick={(e) => e.stopPropagation()}>
+            <button className="gallery-modal-close" onClick={() => setSelected(null)}>✕</button>
             <img
-              key={selected.id} 
               src={BASE_URL + selected.path}
               alt={selected.id}
-              onError={e => {
+              onError={(e) => {
                 const img = e.currentTarget
                 if (img.src !== FALLBACK_IMAGE) img.src = FALLBACK_IMAGE
               }}
             />
-
-            <button
-              className="select-btn"
-              onClick={handleSelect}
-            >
+            <button className="gallery-modal-select" onClick={handleSelect}>
               Выбрать
             </button>
           </div>

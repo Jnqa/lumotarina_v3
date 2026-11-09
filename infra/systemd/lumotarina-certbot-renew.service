@@ -1,0 +1,9 @@
+[Unit]
+Description=Renew Lumotarina Let's Encrypt certificates and reload Nginx
+Wants=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/lumotarina
+ExecStart=/bin/bash /lumotarina/renew-certificates.sh

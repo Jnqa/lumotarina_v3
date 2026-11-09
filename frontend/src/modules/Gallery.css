@@ -1,130 +1,229 @@
+@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600&family=Crimson+Pro:ital,wght@0,400;0,600;1,400&display=swap');
+
+/* ─── Root ─── */
 .gallery-root {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+  font-family: 'Crimson Pro', Georgia, serif;
+  color: #e8e0cc;
+  padding: 16px;
+  box-sizing: border-box;
 }
 
-.filters-top {
+/* ─── Фильтры ─── */
+.gallery-filters {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  margin-bottom: 18px;
 }
 
-.filter-row {
+.gallery-filter-row {
   display: flex;
-  gap: 8px;
-  overflow-x: auto;
-  white-space: nowrap;
-  padding-bottom: 4px;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
-.filter-row::-webkit-scrollbar {
-  height: 6px;
-}
-
-.filter-row::-webkit-scrollbar-thumb {
-  background: #333;
-}
-
-.gal-btn {
-  padding: 6px 10px;
-  background: #4b4c52;
-  border: 1px solid #112514;
-  color: #e9e7e7;
+.gallery-filter-btn {
+  padding: 6px 14px;
+  background: rgba(18, 20, 30, 0.82);
+  border: 1px solid rgba(210, 170, 80, 0.2);
+  border-radius: 50px;
+  color: rgba(220, 195, 145, 0.7);
+  font-family: 'Cinzel', serif;
+  font-size: 10px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
   cursor: pointer;
-  min-width: auto;
-  flex-shrink: 0;
-  width: max-content;
+  -webkit-tap-highlight-color: transparent;
+  transition: all 0.18s ease;
 }
 
-.gal-btn.active {
-  padding: 6px 10px;
-  background: #04362b;
-  border: 1px solid #225337;
-  color: #e9e9e9;
+.gallery-filter-btn:hover {
+  background: rgba(30, 34, 48, 0.92);
+  border-color: rgba(210, 170, 80, 0.45);
+  color: rgba(220, 185, 110, 0.95);
 }
 
-/* .filter-row button {
-  padding: 6px 10px;
-  background: #1a1a1a;
-  border: 1px solid #333;
-  color: #ccc;
-  cursor: pointer;
+.gallery-filter-btn.active {
+  background: rgba(210, 170, 80, 0.14);
+  border-color: rgba(210, 170, 80, 0.6);
+  color: rgba(230, 200, 130, 1);
 }
 
-.filter-row button.active {
-  background: #333;
-  color: #fff;
-  border-color: #666;
-} */
+/* ─── Состояния загрузки ─── */
+.gallery-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 40px;
+  color: rgba(210, 170, 80, 0.5);
+  font-family: 'Cinzel', serif;
+  font-size: 11px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+}
 
-.grid {
+.gallery-rune {
+  font-size: 20px;
+  color: rgba(210, 170, 80, 0.8);
+  animation: gallery-rune-pulse 1.4s ease-in-out infinite alternate;
+}
+
+@keyframes gallery-rune-pulse {
+  from { opacity: 0.35; transform: scale(0.92); }
+  to   { opacity: 1;    transform: scale(1.06); }
+}
+
+.gallery-empty {
+  text-align: center;
+  padding: 40px 20px;
+  color: rgba(220, 195, 145, 0.4);
+  font-family: 'Cinzel', serif;
+  font-size: 11px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+}
+
+/* ─── Сетка ─── */
+.gallery-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 12px;
+  gap: 8px;
 }
 
-.cell {
-  aspect-ratio: 1 / 1;
+@media (min-width: 480px) {
+  .gallery-grid {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+/* ─── Карточка ─── */
+.gallery-cell {
+  position: relative;
+  aspect-ratio: 3 / 4;
+  border-radius: 10px;
   overflow: hidden;
-  border: 1px solid #222;
-  background: #111;
+  cursor: pointer;
+  border: 1px solid rgba(210, 170, 80, 0.14);
+  background: rgba(18, 20, 30, 0.8);
+  transition: border-color 0.18s ease, transform 0.18s ease;
+  -webkit-tap-highlight-color: transparent;
 }
 
-.cell img {
+.gallery-cell::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 10%; right: 10%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(210,170,80,0.25), transparent);
+  z-index: 1;
+}
+
+.gallery-cell:hover {
+  border-color: rgba(210, 170, 80, 0.45);
+  transform: translateY(-2px);
+}
+
+.gallery-cell img {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  display: block;
+  transition: transform 0.25s ease;
 }
 
-.clickable {
-  cursor: pointer;
+.gallery-cell:hover img {
+  transform: scale(1.04);
 }
 
-.modal {
+/* ─── Модалка ─── */
+.gallery-modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0,0,0,0.75);
+  background: rgba(0, 0, 0, 0.85);
   display: flex;
   align-items: center;
   justify-content: center;
   z-index: 100;
+  padding: 20px;
+  animation: gallery-fade-in 0.2s ease;
 }
 
-.modal-content {
-  max-width: 90vw;
-  max-height: 90vh;
-  background: rgba(5, 5, 5, 0.18);
-  backdrop-filter: blur(14px) saturate(160%);
-  -webkit-backdrop-filter: blur(14px) saturate(160%);
-  padding: 2px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+@keyframes gallery-fade-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
 }
 
-.modal-content img {
-  max-width: 100%;
-  max-height: 70vh;
+.gallery-modal {
+  background: #0e1018;
+  border: 1px solid rgba(210, 170, 80, 0.25);
+  border-radius: 18px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.8);
+  width: 100%;
+  max-width: 380px;
+  overflow: hidden;
+  position: relative;
+  animation: gallery-modal-in 0.25s ease;
+}
+
+@keyframes gallery-modal-in {
+  from { opacity: 0; transform: scale(0.95) translateY(10px); }
+  to   { opacity: 1; transform: scale(1)    translateY(0);    }
+}
+
+.gallery-modal img {
+  width: 100%;
+  display: block;
+  max-height: 60vh;
   object-fit: contain;
+  background: #080a10;
 }
 
-.select-btn {
-  align-self: flex-end;
-  padding: 8px 16px;
-  background: #0a3613;
-  border: none;
-  color: #fff;
-  cursor: pointer;
-}
-
-.close-btn {
+.gallery-modal-close {
   position: absolute;
-  top: 8px;
-  right: 8px;
-  background: transparent;
-  border: none;
-  color: #aaa;
-  font-size: 18px;
+  top: 10px;
+  right: 10px;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: rgba(10, 12, 18, 0.85);
+  border: 1px solid rgba(210, 170, 80, 0.25);
+  color: rgba(220, 195, 145, 0.8);
+  font-size: 14px;
   cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  -webkit-tap-highlight-color: transparent;
+  transition: all 0.18s ease;
+  z-index: 10;
+}
+
+.gallery-modal-close:hover {
+  background: rgba(210, 170, 80, 0.12);
+  border-color: rgba(210, 170, 80, 0.5);
+  color: rgba(230, 200, 130, 1);
+}
+
+.gallery-modal-select {
+  display: block;
+  width: calc(100% - 32px);
+  margin: 14px 16px;
+  padding: 12px;
+  background: rgba(210, 170, 80, 0.12);
+  border: 1px solid rgba(210, 170, 80, 0.35);
+  border-radius: 10px;
+  color: rgba(220, 185, 110, 0.95);
+  font-family: 'Cinzel', serif;
+  font-size: 11px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: all 0.18s ease;
+}
+
+.gallery-modal-select:hover {
+  background: rgba(210, 170, 80, 0.22);
+  border-color: rgba(210, 170, 80, 0.6);
 }

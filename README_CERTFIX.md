@@ -1,85 +1,61 @@
-README: Восстановление Let's Encrypt сертификатов для проекта Lumotarina_v3
+# Восстановление и автоматическое продление Let's Encrypt
 
-Кратко:
-- Проблема: в корне проекта отсутствует папка `letsencrypt`, поэтому Nginx в проде монтирует пустую директорию и не видит сертификатов.
-- Решение: создать/восстановить папку `letsencrypt`, запустить certbot (webroot) через Docker Compose для получения сертификатов, перезапустить `nginx-proxy`.
+`certbot` в `docker-compose.prod.yml` — одноразовый контейнер, а не постоянно работающий сервис. Сам по себе он не продлевает сертификаты. После продления Nginx также нужно перечитать файлы сертификатов. Для этого в репозитории есть скрипт и systemd timer.
 
-Требования:
-- Docker и Docker Compose (выполняется на хосте с публичными IP).
-- Домены `dnd.lumotarina.ru` и `api-dnd.lumotarina.ru` должны указывать на IP сервера.
-- Порты 80 и 443 должны быть открыты и проксироваться на этот хост.
+## Восстановить истёкшие сертификаты
 
-Шаги восстановления (выполнять из корня репозитория):
-
-1) Проверка сети и DNS
-
-	- Убедитесь, что домены резолвятся и порты открыты:
+Выполняйте команды на сервере из `/lumotarina`:
 
 ```bash
-# проверить резолв
-dig +short dnd.lumotarina.ru
-dig +short api-dnd.lumotarina.ru
-
-# проверить доступность портов (на хосте или удалённо)
-curl -I http://dnd.lumotarina.ru
-curl -I http://api-dnd.lumotarina.ru
+cd /lumotarina
+docker compose -f docker-compose.prod.yml run --rm certbot renew \
+  --webroot --webroot-path=/var/www/certbot
+docker compose -f docker-compose.prod.yml exec -T nginx-proxy nginx -s reload
 ```
 
-2) Создать директорию для сертификатов (если отсутствует)
-
-```bash
-mkdir -p letsencrypt
-mkdir -p certbot-www
-```
-
-3) Создать сеть Docker `web`, если её нет (prod compose ожидает external network `web`)
-
-```bash
-docker network inspect web >/dev/null 2>&1 || docker network create web
-```
-
-4) Запустить certbot через docker-compose для получения сертификатов (замените email на ваш)
+`renew` использует сохранённые Certbot конфигурации и обновит сертификаты, которые пора обновить, в том числе уже истёкшие. Если Certbot сообщает, что сертификата или конфигурации обновления нет, сначала выпустите его через `certonly` с адресом электронной почты владельца:
 
 ```bash
 docker compose -f docker-compose.prod.yml run --rm certbot certonly \
-	--webroot --webroot-path=/var/www/certbot \
-	-d dnd.lumotarina.ru -d api-dnd.lumotarina.ru \
-	--email you@example.com --agree-tos --no-eff-email
+  --webroot --webroot-path=/var/www/certbot \
+  -d dnd.lumotarina.ru -d api-dnd.lumotarina.ru \
+  --email you@example.com --agree-tos --no-eff-email
 ```
 
-Пояснение: команда использует `certbot` контейнер и сохраняет сертификаты в смонтированную папку `./letsencrypt`.
+Замените `you@example.com` на адрес владельца. Для `notify.lumotarina.ru` при отсутствии его renewal-конфигурации выпустите сертификат отдельно, заменив домен в команде выше. Перед выпуском проверьте, что домен указывает на сервер, порт 80 доступен извне, а Nginx обслуживает ACME-путь. В `infra/nginx/proxy.conf` для `notify` этот путь должен возвращать файл challenge, а не проксировать запрос приложению.
 
-5) Запустить/перезапустить `nginx-proxy`, чтобы он подхватил новые сертификаты
+Проверьте срок сертификата с клиента:
 
 ```bash
-docker compose -f docker-compose.prod.yml up -d nginx-proxy
+echo | openssl s_client -servername dnd.lumotarina.ru \
+  -connect dnd.lumotarina.ru:443 2>/dev/null |
+  openssl x509 -noout -dates
 ```
 
-6) Проверка
+Повторите для `api-dnd.lumotarina.ru` и `notify.lumotarina.ru`.
 
- - Убедитесь, что файлы сертификатов появились: `./letsencrypt/live/dnd.lumotarina.ru/` и `./letsencrypt/live/api-dnd.lumotarina.ru/`.
- - Откройте браузер https://dnd.lumotarina.ru и https://api-dnd.lumotarina.ru
+## Включить автоматическое продление
 
-Дополнительно: автоматическое обновление
-
-- Для автоматического renew обычно настраивают cron/таймер, или периодически вызывают команду renew в контейнере:
+Из корня репозитория на сервере установите systemd unit и timer:
 
 ```bash
-docker compose -f docker-compose.prod.yml run --rm certbot renew --webroot --webroot-path=/var/www/certbot
+cd /lumotarina
+install -m 0644 infra/systemd/lumotarina-certbot-renew.service \
+  /etc/systemd/system/lumotarina-certbot-renew.service
+install -m 0644 infra/systemd/lumotarina-certbot-renew.timer \
+  /etc/systemd/system/lumotarina-certbot-renew.timer
+systemctl daemon-reload
+systemctl enable --now lumotarina-certbot-renew.timer
 ```
 
-Если вы видите ошибки:
-- 401/403 при попытке получить ACME challenge — проверьте, что Nginx обслуживает `/.well-known/acme-challenge/` и `certbot-www` смонтирован.
-- Ошибка порта/таймаута — проверьте firewall/ISP блокировку портов 80/443.
-- DNS не совпадает — проверьте, что A/AAAA-записи указывают на сервер.
+Timer запускает проверку обновления раз в день; Certbot обновляет сертификаты только когда это необходимо. После успешного `renew` скрипт перечитывает конфигурацию Nginx, чтобы тот начал отдавать новый сертификат.
 
-Контекст (файлы, которые я проверял):
-- infra/nginx/proxy.conf — проброшены пути к сертификатам `/etc/letsencrypt/live/...` и `/.well-known/acme-challenge/`.
-- docker-compose.prod.yml — монтирует `./letsencrypt` и `./certbot-www` в контейнеры.
+Проверить таймер и результат последнего запуска:
 
-Если хочешь, могу:
-- сгенерировать и выполнить точные команды на этой машине (если у тебя есть права Docker), или
-- подготовить скрипт автоматического renew + systemd timer для сервера.
+```bash
+systemctl list-timers lumotarina-certbot-renew.timer
+systemctl status lumotarina-certbot-renew.timer
+journalctl -u lumotarina-certbot-renew.service --since "7 days ago" --no-pager
+```
 
-Автор инструкции: Copilot (интерактивно сформировано по состоянию репозитория)
-
+При ошибке обновления проверьте DNS A/AAAA-записи домена, доступность порта 80, каталоги `letsencrypt` и `certbot-www`, а также содержимое renewal-конфигураций в `letsencrypt/renewal/`.
