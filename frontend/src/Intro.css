@@ -29,21 +29,20 @@ body.profile-bg {
 
 .intro-tabs {
   position: relative;
-  display: flex;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   justify-content: space-between;
-  gap: 2px;
-  padding: 2px;
-  margin: 8px 0 0 0;
-  background: rgba(105, 105, 105, 0.38);
-  backdrop-filter: blur(14px) saturate(160%);
-  -webkit-backdrop-filter: blur(14px) saturate(160%);
-  border: 1px solid rgba(105, 105, 105, 0.68);
-  border-radius: 18px 18px 0 0;
-  border-bottom: 1px solid #fff2;
+  gap: 4px;
+  padding: 4px;
+  margin: 10px 10px 0;
+  width: calc(100% - 20px);
+  background: rgba(18, 19, 18, 0.94);
+  backdrop-filter: blur(18px) saturate(130%);
+  -webkit-backdrop-filter: blur(18px) saturate(130%);
+  border: 1px solid rgba(201, 168, 76, 0.28);
+  border-radius: 9px 9px 0 0;
+  border-bottom: 1px solid rgba(201, 168, 76, 0.18);
   z-index: 1;
-  width: 100%;
   box-sizing: border-box;
   overflow: hidden;
 }
@@ -58,8 +57,12 @@ body.profile-bg {
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  border-radius: 9px;
-  transition: color 0.2s ease;
+  border-radius: 6px;
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.025em;
+  transition: color 0.2s ease, background 0.2s ease;
 }
 
 .intro-tabs button {
@@ -78,14 +81,14 @@ body.profile-bg {
 
 .intro-tabs-indicator {
   position: absolute;
-  top: 2px;
-  left: 2px;
-  height: calc(100% - 4px);
-  border-radius: 18px 18px 0 0;
-  background: rgba(105, 105, 105, 0.38);
-  backdrop-filter: blur(14px) saturate(160%);
-  -webkit-backdrop-filter: blur(14px) saturate(160%);
-  border: 1px solid rgba(105, 105, 105, 0.68);
+  top: 4px;
+  left: 4px;
+  height: calc(100% - 8px);
+  border-radius: 6px;
+  background: linear-gradient(135deg, rgba(201, 168, 76, 0.22), rgba(201, 168, 76, 0.08));
+  backdrop-filter: blur(14px) saturate(130%);
+  -webkit-backdrop-filter: blur(14px) saturate(130%);
+  border: 1px solid rgba(201, 168, 76, 0.42);
   background-attachment: fixed;
   transition: transform 0.15s cubic-bezier(.2,-0.18,.9,1.31), background-color 0.5s ease;
   z-index: 1;
@@ -94,20 +97,14 @@ body.profile-bg {
 /* смещения */
 .intro-tabs-indicator[data-tab="base"] {
   transform: translateX(0px);
-  background: rgba(0, 164, 214, 0.377);
-  width: calc((100% - 4px) / 3);
+  background: linear-gradient(135deg, rgba(201, 168, 76, 0.22), rgba(201, 168, 76, 0.08));
+  width: calc((100% - 12px) / 2);
 }
 
 .intro-tabs-indicator[data-tab="classes"] {
   transform: translateX(100%);
-  background: rgba(7, 214, 0, 0.377);
-  width: calc((100% - 4px) / 3);
-}
-
-.intro-tabs-indicator[data-tab="extra"] {
-  transform: translateX(200%);
-  background: rgba(214, 0, 214, 0.377);
-  width: calc((100% - 4px) / 3);
+  background: linear-gradient(135deg, rgba(201, 168, 76, 0.22), rgba(201, 168, 76, 0.08));
+  width: calc((100% - 12px) / 2);
 }
 
 .tab-panel {
@@ -143,24 +140,28 @@ body.profile-bg {
   gap: 8px;
   padding: 8px 16px;
   margin: 8px 0 0 8px;
-  border-radius: 18px;
-  background: rgba(5, 5, 5, 0.18);
-  backdrop-filter: blur(14px) saturate(160%);
-  -webkit-backdrop-filter: blur(14px) saturate(160%);
-  border: 1px solid rgba(205, 205, 205, 0.35);
-  color: #fff;
-  font-weight: 500;
-  text-shadow: 0 2px 4px rgba(0,0,0,0.43);
+  border-radius: 6px;
+  background: rgba(18, 19, 18, 0.94);
+  backdrop-filter: blur(18px) saturate(130%);
+  -webkit-backdrop-filter: blur(18px) saturate(130%);
+  border: 1px solid rgba(201, 168, 76, 0.38);
+  color: #e8dfb8;
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-shadow: none;
   cursor: pointer;
   overflow: hidden;
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
-  font-size: 14px;
+  transition: transform 0.2s ease, border-color 0.2s ease, background 0.2s ease;
   width: fit-content;
 }
 
 .lore-back-top:hover {
   transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+  border-color: #c9a84c;
+  background: rgba(201, 168, 76, 0.12);
+  box-shadow: 0 8px 20px rgba(0,0,0,0.28);
 }
 
 .intro-back {
@@ -275,32 +276,34 @@ li {
   display: flex;
   justify-content: space-between;
   gap: 4px;
-  padding: 4px 0 4px 0;
+  padding: 6px;
+  margin: 10px 10px 0;
   overflow-x: auto;
   flex-wrap: wrap;
-  background: rgba(55, 55, 55, 0.18);
-  backdrop-filter: blur(2px) saturate(160%);
-  -webkit-backdrop-filter: blur(2px) saturate(160%);
+  background: rgba(18, 19, 18, 0.94);
+  backdrop-filter: blur(18px) saturate(130%);
+  -webkit-backdrop-filter: blur(18px) saturate(130%);
+  border: 1px solid rgba(201, 168, 76, 0.22);
+  border-radius: 9px 9px 0 0;
 }
 
 .intro-subtabs button {
-  padding: 8px 8px;
-  border-radius: 4px;
-  border: none;
-  background: #161616;
+  padding: 9px 8px;
+  border-radius: 5px;
+  border: 1px solid rgba(201, 168, 76, 0.12);
+  background: rgba(42, 40, 34, 0.72);
   font-size: 12px;
   white-space: nowrap;
   width: 31vw;
-  background:  rgba(5, 5, 5, 0.47);
-  backdrop-filter: blur(14px) saturate(160%);
-  -webkit-backdrop-filter: blur(14px) saturate(160%);
-  color: #fff;
+  max-width: 210px;
+  backdrop-filter: blur(14px) saturate(130%);
+  -webkit-backdrop-filter: blur(14px) saturate(130%);
+  color: #ddd4b5;
   transition:
     background 0.45s ease,
     border-color 0.45s ease,
     transform 0.18s ease,
     box-shadow 0.25s ease;
-  border: 1px solid rgba(70, 70, 70, 0.247);
 }
 
 @keyframes fadeIn {
@@ -317,30 +320,29 @@ li {
   display: flex;
   justify-content: space-around;
   gap: 4px;
-  border-top: 3px solid rgba(40, 90, 80, 0.47);
-  padding: 4px 0 4px 0;
+  border: 1px solid rgba(201, 168, 76, 0.22);
+  border-top: 0;
+  padding: 6px;
+  margin: 0 10px 10px;
   overflow-x: auto;
   flex-wrap: wrap;
-  background: rgba(55, 55, 55, 0.18);
-  backdrop-filter: blur(2px) saturate(160%);
-  -webkit-backdrop-filter: blur(2px) saturate(160%);
-  gap: 4px;
-  border-radius: 0 0 12px 12px;
+  background: rgba(18, 19, 18, 0.94);
+  backdrop-filter: blur(18px) saturate(130%);
+  -webkit-backdrop-filter: blur(18px) saturate(130%);
+  border-radius: 0 0 9px 9px;
 }
 
 
 .intro-subtabs2 button {
   padding: 8px 18px;
-  border-radius: 25px;
-  border: none;
-  background: #161616;
+  border-radius: 5px;
+  border: 1px solid rgba(201, 168, 76, 0.12);
+  background: rgba(42, 40, 34, 0.72);
   font-size: 12px;
   white-space: nowrap;
-  background:  rgba(5, 5, 5, 0.47);
-  backdrop-filter: blur(14px) saturate(160%);
-  -webkit-backdrop-filter: blur(14px) saturate(160%);
-  color: #fff;
-  border: 1px solid rgba(70, 70, 70, 0.247);
+  backdrop-filter: blur(14px) saturate(130%);
+  -webkit-backdrop-filter: blur(14px) saturate(130%);
+  color: #ddd4b5;
   overflow: hidden;
   position: relative;
   transition:
@@ -352,24 +354,24 @@ li {
 }
 
 @keyframes tabPulse {
-  0%   { box-shadow: 0 0 0 0 rgba(7, 214, 0, 0.35); }
-  100% { box-shadow: 0 0 0 10px rgba(7, 214, 0, 0); }
+  0%   { box-shadow: 0 0 0 0 rgba(201, 168, 76, 0.28); }
+  100% { box-shadow: 0 0 0 8px rgba(201, 168, 76, 0); }
 }
 
 .intro-subtabs button.active {
   animation: tabPulse 0.4s ease;
-  background: rgba(5, 75, 55, 0.47);
-  border: 1px solid rgba(105, 145, 125, 0.47);
-  color: #fff;
+  background: rgba(201, 168, 76, 0.16);
+  border: 1px solid rgba(201, 168, 76, 0.42);
+  color: #e8dfb8;
 }
 
 .intro-subtabs2 button.active {
   animation: tabPulse 0.4s ease;
-  background: rgba(7, 214, 0, 0.377);;
+  background: rgba(201, 168, 76, 0.18);
   transform: translateY(-2px);
-  border-radius: 66px;
-  border: 1px solid rgba(105, 145, 125, 0.47);
-  color: #fff;
+  border-radius: 5px;
+  border: 1px solid rgba(201, 168, 76, 0.48);
+  color: #e8dfb8;
 }
 
 .intro-subtabs2 button::before {
@@ -377,7 +379,7 @@ li {
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  background: rgba(7, 214, 0, 0.35);
+  background: rgba(201, 168, 76, 0.12);
   opacity: 0;
   transform: scale(0.85);
   transition:

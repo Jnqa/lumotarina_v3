@@ -264,26 +264,30 @@ body.nav-fixed {
 }
 
 /* Navigation */
+.cc-nav-container {
+  display: flex;
+  flex-direction: column;
+  padding: 0 12px;
+  max-width: 680px;
+  width: 100%;
+  margin: 32px auto 0;
+  box-sizing: border-box;
+}
+
 .cc-nav {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-top: 32px;
   gap: 12px;
-  padding: 0 12px;
-  max-width: 680px;
   width: 100%;
-  margin-left: auto;
-  margin-right: auto;
-  box-sizing: border-box;
 }
 
-.cc-nav.fixed {
+.cc-nav-container.fixed {
   position: fixed;
   bottom: 0;
   left: 0;
   right: 0;
-  padding: 20px;
+  padding: 12px 20px;
   background: linear-gradient(to top, rgba(28, 23, 18, 0.98), rgba(28, 23, 18, 0.9));
   backdrop-filter: blur(10px);
   border-top: 1px solid rgba(201, 168, 76, 0.2);
@@ -293,6 +297,12 @@ body.nav-fixed {
   z-index: 100;
   box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.6);
   animation: slideUp 0.3s ease forwards;
+}
+
+.cc-nav-container.fixed .cc-nav {
+  max-width: 640px;
+  margin-left: auto;
+  margin-right: auto;
 }
 
 @keyframes slideUp {
@@ -345,6 +355,20 @@ body.nav-fixed {
   border-color: var(--border);
   color: rgba(201, 168, 76, 0.2);
   background: transparent;
+}
+
+.cc-nav-message {
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto 12px;
+  padding: 10px 14px;
+  color: var(--parchment);
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: center;
+  background: rgba(10, 10, 10, 0.82);
+  border: 1px solid rgba(201, 168, 76, 0.3);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
 }
 
 /* Modal */
@@ -517,6 +541,41 @@ body.nav-fixed {
   max-width: 680px;
   text-align: center;
   padding: 48px 0 32px;
+}
+
+.cc-header-heading {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+}
+
+.cc-home-button {
+  position: absolute;
+  left: 12px;
+  top: 140%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  transform: translateY(-50%);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: rgba(201, 168, 76, 0.04);
+  color: var(--gold-dim);
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+  transition: color 0.2s, border-color 0.2s, background 0.2s;
+}
+
+.cc-home-button:hover {
+  border-color: var(--gold);
+  background: rgba(201, 168, 76, 0.12);
+  color: var(--gold);
 }
 
 .cc-header-title {

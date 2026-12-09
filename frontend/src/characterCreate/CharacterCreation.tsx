@@ -75,6 +75,21 @@ export default function CharacterCreation() {
   const question = visibleQuestions[currentIdx] ?? visibleQuestions[0];
   const total = visibleQuestions.length;
   const progress = total > 0 ? ((currentIdx + 1) / total) * 100 : 0;
+  const selectedOptionId = answers[question?.id];
+  const nextStepMessage =
+    question?.id === 'world'
+      ? selectedOptionId === 'lumotarina'
+        ? 'История перенесёт тебя в другой мир.'
+        : selectedOptionId === 'noktarina'
+          ? 'История начинается в знакомом для тебя мире.'
+          : null
+      : question?.id === 'race'
+        ? ['human', 'mait'].includes(selectedOptionId)
+          ? 'Твоя история подконтрольна тебе. Мастер расскажет, куда занесла судьба тебя в последние дни.'
+          : ['shadowblood', 'regalif', 'animalic'].includes(selectedOptionId)
+            ? 'Изначально ты из Ноктарины, но пару лет назад тебя перебросило в Люмотрину и тебе приходилось жить в тени. Мастер расскажет эту историю.'
+            : null
+        : null;
 
   // Keep currentId valid if visibility changes
   useEffect(() => {
@@ -199,7 +214,18 @@ export default function CharacterCreation() {
 
         {/* Header */}
         <div className="cc-header">
-          <div className="cc-header-title">Люмотарина · Создание персонажа</div>
+          <div className="cc-header-heading">
+            <button
+              className="cc-home-button"
+              type="button"
+              aria-label="На главную"
+              title="На главную"
+              onClick={() => navigate('/')}
+            >
+              ×
+            </button>
+            <div className="cc-header-title">Люмотарина · Создание персонажа</div>
+          </div>
           <div className="cc-header-rule">
             <div className="cc-header-line" />
             <div className="cc-header-diamond" />
@@ -222,21 +248,26 @@ export default function CharacterCreation() {
       </div>
 
       {/* Navigation - outside cc-root to allow proper fixed positioning */}
-      <div className={`cc-nav ${answers[question.id] ? 'fixed' : ''}`}>
-        <button
-          className="cc-btn"
-          disabled={currentIdx === 0}
-          onClick={handlePrev}
-        >
-          {currentIdx === 0 ? '◆' : '← Назад'}
-        </button>
-        <button
-          className="cc-btn cc-btn-primary"
-          disabled={!answers[question.id]}
-          onClick={handleNext}
-        >
-          {currentIdx === visibleQuestions.length - 1 ? 'Завершить ◆' : 'Далее →'}
-        </button>
+      <div className={`cc-nav-container ${answers[question.id] ? 'fixed' : ''}`}>
+        {nextStepMessage && (
+          <p className="cc-nav-message">{nextStepMessage}</p>
+        )}
+        <div className="cc-nav">
+          <button
+            className="cc-btn"
+            disabled={currentIdx === 0}
+            onClick={handlePrev}
+          >
+            {currentIdx === 0 ? '◆' : '← Назад'}
+          </button>
+          <button
+            className="cc-btn cc-btn-primary"
+            disabled={!answers[question.id]}
+            onClick={handleNext}
+          >
+            {currentIdx === visibleQuestions.length - 1 ? 'Завершить ◆' : 'Далее →'}
+          </button>
+        </div>
       </div>
 
       {showModal && (

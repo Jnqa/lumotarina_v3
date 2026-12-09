@@ -364,6 +364,41 @@ body.mainpage-bg::before {
   line-height: 1.3;
 }
 
+.action-btn-status {
+  display: block;
+  margin-top: 4px;
+  color: rgba(220, 195, 145, 0.62);
+  font-family: 'Crimson Pro', serif;
+  font-size: 13px;
+  font-style: italic;
+  letter-spacing: 0;
+}
+
+.lore-ribbon {
+  position: absolute;
+  top: 25px;
+  left: -20%;
+  width: 140%;
+  padding: 3px 0;
+  transform: rotate(-12deg);
+  background: repeating-linear-gradient(135deg, #f3c743 0 12px, #171717 12px 24px);
+  color: #f3c743;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 1px;
+  line-height: 1.2;
+  text-align: center;
+  text-transform: uppercase;
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0.65;
+}
+
+.lore-ribbon > span {
+  padding: 2px 8px;
+  background: rgba(0, 0, 0, 0.82);
+}
+
 .action-btn.master-btn {
   background: rgba(35, 18, 58, 0.85);
   border-color: rgba(140, 80, 210, 0.3);

@@ -4,9 +4,7 @@ import ClassPreview from './modules/ClassPreview';
 import './Intro.css';
 import ClassPreviewSkills from './modules/ClassPreviewSkills';
 import BasicsPage from './introPage/Basics';
-import ExtraPage from './introPage/Extra';
-
-type Tab = 'base' | 'classes' | 'extra';
+type Tab = 'base' | 'classes';
 
 type Category = {
   name: string;
@@ -87,7 +85,6 @@ export default function Intro() {
   const tabs: { id: Tab; label: string }[] = [
     { id: 'base', label: 'Основы' },
     { id: 'classes', label: 'Классы' },
-    { id: 'extra', label: 'Другое' },
   ];
 
   return (
@@ -118,7 +115,6 @@ export default function Intro() {
         <div className={`tab-panel ${tab}`}>
           {tab === 'base' && <Base />}
           {tab === 'classes' && <Classes />}
-          {tab === 'extra' && <Extra />}
         </div>
       </div>
     </div>
@@ -187,17 +183,3 @@ function Classes() {
   );
 }
 
-function Extra() {
-  return (
-    <>
-      <div className="extra-notice" role="note">
-        <strong>Раздел больше не актуален.</strong>
-        <span>
-          Просто старое наследие, которое мы оставили для истории. <p></p>
-          Новые материалы по миру и лору вы можете найти в разделе <a href="/lore/wiki">Wiki</a> или в <a href="/lore/stories">Историях</a>.
-        </span>
-      </div>
-      <ExtraPage />
-    </>
-  );
-}

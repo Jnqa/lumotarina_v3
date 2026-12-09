@@ -9,10 +9,20 @@ const API_BASE = (import.meta as any).env?.VITE_API_BASE || 'http://localhost:31
 
 // ─── Backgrounds ───────────────────────────────────────────────────
 const BACKGROUNDS = [
-  '/pics/backgrounds/Background_01.png',
-  '/pics/backgrounds/Background_02.png',
-  '/pics/backgrounds/Background_basics.png',
-  '/pics/backgrounds/Background_intro.png',
+  '/pics/backgrounds/Background_01.jpg',
+  '/pics/backgrounds/Background_02.jpg',
+  '/pics/backgrounds/Background_03.jpg',
+  '/pics/backgrounds/Background_04.jpg',
+  '/pics/backgrounds/Background_05.jpg',
+  '/pics/backgrounds/Background_06.jpg',
+  '/pics/backgrounds/Background_07.jpg',
+  '/pics/backgrounds/Background_08.jpg',
+  '/pics/backgrounds/Background_09.jpg',
+  '/pics/backgrounds/Background_10.jpg',
+  '/pics/backgrounds/Background_11.jpg',
+  '/pics/backgrounds/Background_12.jpg',
+  '/pics/backgrounds/Background_13.jpg',
+  '/pics/backgrounds/Background_14.jpg',
 ];
 
 function getRandomBackground(): string {
@@ -301,9 +311,15 @@ export default function MainPage() {
               <span className="action-btn-label">История игр</span>
             </button>
 
-            <button className="action-btn" onClick={() => nav('/lore')}>
+            <button className="action-btn lore-action-btn" onClick={() => nav('/lore')}>
               <div className="action-icon"><IconScroll /></div>
-              <span className="action-btn-label">Лор</span>
+              <span className="action-btn-label">
+                Лор
+                <span className="action-btn-status">Раздел находится в разработке</span>
+              </span>
+              <span className="lore-ribbon" aria-hidden="true">
+                <span>Актуализируется</span>
+              </span>
             </button>
 
             <button className="action-btn" onClick={() => nav('/lore/map')}>
