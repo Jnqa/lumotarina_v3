@@ -1,3 +1,5 @@
+import DraftRecovery from '../DraftRecovery'
+import { draftKey } from '../../utils/characterWrite'
 import { useState, useEffect } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import useCharacter from '../hooks/useCharacter'
@@ -5,8 +7,13 @@ import './CharacterPageEdit.css'
 import { Gallery } from '../../modules/Gallery';
 
 export default function CharacterPageEdit() {
+  const params = useParams()
+  return <Editor key={JSON.stringify(params)} />
+}
+
+function Editor() {
   const { userId, charId } = useParams<{ userId: string; charId: string }>()
-  const { character, loading, error, save } = useCharacter(userId, charId)
+  const { character, loading, error, save, url } = useCharacter(userId, charId)
   const [draft, setDraft] = useState<any>(null)
   const nav = useNavigate()
   const [galleryOpen, setGalleryOpen] = useState<boolean>(false);
@@ -50,6 +57,7 @@ export default function CharacterPageEdit() {
   return (
     <main className="cp-edit-root">
       <h1 className="cp-edit-title">Редактирование персонажа</h1>
+      {draft && <DraftRecovery storageKey={draftKey(url)} current={draft} apply={fields => setDraft({...draft,...fields})} />}
       <div className="cp-edit-body">
         <div className="cp-edit-left">
           <div className="cp-avatar-preview">

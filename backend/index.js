@@ -5,7 +5,6 @@ const cors = require('cors');
 const cookieParser = require('cookie-parser');
 const admin = require('firebase-admin');
 const bcrypt = require('bcryptjs');
-const { checkTelegramAuth } = require('./telegram');
 const jwt = require('jsonwebtoken');
 const { requireAuth } = require('./auth');
 const JWT_SECRET = process.env.JWT_SECRET;
@@ -110,60 +109,6 @@ app.post('/auth/token', express.json(), (req, res) => {
   } catch (e) {
     res.status(401).json({ success: false, error: 'Invalid or expired token' });
   }
-});
-// Запуск Telegram-бота вместе с backend и экспорт функций для кода
-let sendLoginCode, checkLoginCode;
-const botModule = require('./bot');
-sendLoginCode = botModule.sendLoginCode;
-checkLoginCode = botModule.checkLoginCode;
-if (botModule.isTelegramAvailable && botModule.isTelegramAvailable()) {
-  console.log('Telegram bot started with backend');
-} else {
-  console.log('Telegram bot unavailable; proceeding without Telegram');
-}
-// Endpoint: отправить код в Telegram
-app.post('/auth/send-code', express.json(), (req, res) => {
-  const { tg_id } = req.body;
-  if (!tg_id) return res.status(400).json({ success: false, error: 'tg_id required' });
-  try {
-    sendLoginCode(tg_id);
-    res.json({ success: true });
-  } catch (e) {
-    res.status(500).json({ success: false, error: 'Telegram unavailable' });
-  }
-});
-
-// Endpoint: проверить код и установить httpOnly cookie с JWT
-app.post('/auth/check-code', express.json(), (req, res) => {
-  const { tg_id, code } = req.body;
-  if (!tg_id || !code) return res.status(400).json({ success: false, error: 'tg_id and code required' });
-  
-  const ok = checkLoginCode(tg_id, code);
-  if (!ok) {
-    return res.status(401).json({ success: false, error: 'Invalid or expired code' });
-  }
-
-  // Создаём JWT и устанавливаем в httpOnly cookie
-  const token = jwt.sign({ tgId: tg_id }, JWT_SECRET, { expiresIn: '30d' });
-  
-  res.cookie('session', token, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production', // только HTTPS в продакшене
-    sameSite: 'strict',
-    maxAge: 30 * 24 * 60 * 60 * 1000, // 30 дней
-    path: '/'
-  });
-
-  res.json({ success: true });
-});
-// Endpoint для авторизации через Telegram WebApp (DISABLED)
-app.post('/auth/telegram', express.json(), (req, res) => {
-  res.status(501).json({ success: false, error: 'Telegram authentication is disabled' });
-});
-
-// Endpoint: проверить доступность Telegram (для фронтенда) (DISABLED)
-app.get('/auth/telegram-status', (req, res) => {
-  res.json({ available: false, reason: 'Telegram authentication is disabled' });
 });
 
 // Endpoint: проверить текущую сессию

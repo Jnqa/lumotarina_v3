@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import './mainPage.css';
 import { showToast } from '../utils/toast';
 import Auth from '../auth';
@@ -8,26 +8,7 @@ import SettingsModal from './components/settings';
 const API_BASE = (import.meta as any).env?.VITE_API_BASE || 'http://localhost:3111';
 
 // ─── Backgrounds ───────────────────────────────────────────────────
-const BACKGROUNDS = [
-  '/pics/backgrounds/Background_01.jpg',
-  '/pics/backgrounds/Background_02.jpg',
-  '/pics/backgrounds/Background_03.jpg',
-  '/pics/backgrounds/Background_04.jpg',
-  '/pics/backgrounds/Background_05.jpg',
-  '/pics/backgrounds/Background_06.jpg',
-  '/pics/backgrounds/Background_07.jpg',
-  '/pics/backgrounds/Background_08.jpg',
-  '/pics/backgrounds/Background_09.jpg',
-  '/pics/backgrounds/Background_10.jpg',
-  '/pics/backgrounds/Background_11.jpg',
-  '/pics/backgrounds/Background_12.jpg',
-  '/pics/backgrounds/Background_13.jpg',
-  '/pics/backgrounds/Background_14.jpg',
-];
-
-function getRandomBackground(): string {
-  return BACKGROUNDS[Math.floor(Math.random() * BACKGROUNDS.length)];
-}
+const SCENE_COUNT = 34;
 
 // ─── SVG icons (вместо эмодзи) ─────────────────────────────────────
 const IconBook = () => (
@@ -130,17 +111,7 @@ export default function MainPage() {
   const [showLogoutConfirm, setShowLogoutConfirm] = useState<boolean>(false);
   const [showChangePassword, setShowChangePassword] = useState<boolean>(false);
 
-  // Случайный фон
-  useEffect(() => {
-    if (typeof document === 'undefined') return;
-    const bg = getRandomBackground();
-    document.body.classList.add('mainpage-bg');
-    document.body.style.backgroundImage = `url("${bg}")`;
-    return () => {
-      document.body.classList.remove('mainpage-bg');
-      document.body.style.backgroundImage = '';
-    };
-  }, []);
+  const [scene] = useState(() => Math.floor(Math.random() * SCENE_COUNT));
 
   const isLoadingCharacters = !sessionReady || (!!sessionUser?.tgId && characters === null);
 
@@ -167,10 +138,12 @@ export default function MainPage() {
     return () => clearInterval(tick);
   }, [isLoadingCharacters]);
 
-  // Проверка сессии + старт анимации
+  // Inline login can navigate from /profile to /profile without remounting.
+  const { key: navigationKey } = useLocation()
   useEffect(() => {
     let mounted = true;
 
+    setSessionReady(false);
     checkSessionAndGetUser().then(u => {
       if (!mounted) return;
       setSessionUser(u?.tgId ? u : null);
@@ -180,7 +153,7 @@ export default function MainPage() {
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [navigationKey]);
 
   // Данные пользователя
   useEffect(() => {
@@ -299,8 +272,55 @@ export default function MainPage() {
         </header>
 
         <main className="mainpage-main">
-          <p className="section-heading">Навигация</p>
-          <section className="mainpage-actions">
+          <div className="home-story">
+            <img className="home-scene" src={`/home/${scene}.webp`} alt="" />
+            {isLoggedIn && (
+              <section className="mainpage-characters">
+                <h2 className="section-heading">Мои персонажи<button aria-label="Создать персонажа" onClick={() => nav('/character/create')}>+</button></h2>
+                <div className="character-list">
+                  {characters === null && (
+                    <div className="character-grid">
+                      <CharacterTileSkeleton />
+                    </div>
+                  )}
+
+                  {characters?.length === 0 && (
+                    <div className="character-card empty">
+                      <div className="no-character">Нет персонажа</div>
+                      <button className="create-btn" onClick={() => { window.location.href = '/character/create'; }}>
+                        + Создать персонажа
+                      </button>
+                    </div>
+                  )}
+
+                  {characters && characters.length > 0 && (
+                    <div className="character-grid">
+                      {characters.map((c: any, idx: number) => (
+                        <button
+                          key={c.id || idx}
+                          className="character-tile"
+                          onClick={() => nav(`/app/${encodeURIComponent(sessionUser.tgId)}/${encodeURIComponent(c.id)}`)}
+                        >
+                          <div className="tile-left">
+                            <img src={c.picture || '/profile_pictures/profile_picture_00.jpg'} alt={c.name || 'avatar'} />
+                          </div>
+                          <div className="tile-right">
+                            <div className="tile-name">{c.name || 'Без имени'}</div>
+                            <div className="tile-class">{c.className || c.class || ''}</div>
+                          </div>
+                          <span className="open-sheet">Открыть лист</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </section>
+            )}
+          {sessionReady && !isLoggedIn && (
+            <section className="mainpage-auth-section"><div className="auth-container-inline"><Auth inline /></div></section>
+          )}
+          </div>
+          <nav aria-label="Навигация" className="mainpage-actions">
             <button className="action-btn" onClick={() => nav('/intro')}>
               <div className="action-icon"><IconBook /></div>
               <span className="action-btn-label">Введение</span>
@@ -311,26 +331,20 @@ export default function MainPage() {
               <span className="action-btn-label">История игр</span>
             </button>
 
-            <button className="action-btn lore-action-btn" onClick={() => nav('/lore')}>
-              <div className="action-icon"><IconScroll /></div>
-              <span className="action-btn-label">
-                Лор
-                <span className="action-btn-status">Раздел находится в разработке</span>
-              </span>
-              <span className="lore-ribbon" aria-hidden="true">
-                <span>Актуализируется</span>
-              </span>
-            </button>
-
             <button className="action-btn" onClick={() => nav('/lore/map')}>
               <div className="action-icon"><IconMap /></div>
               <span className="action-btn-label">Карта</span>
             </button>
 
+            <button className="action-btn lore-action-btn" onClick={() => nav('/lore')}>
+              <div className="action-icon"><IconScroll /></div>
+              <span>Лор</span><small>Скоро</small>
+            </button>
+
             {isLoggedIn && isMaster && (
               <button className="action-btn admin-btn" onClick={() => nav('/admin-panel')}>
                 <div className="action-icon"><IconSettings /></div>
-                <span className="action-btn-label">Админ панель</span>
+                <span className="action-btn-label">Админ-панель</span>
               </button>
             )}
 
@@ -340,64 +354,8 @@ export default function MainPage() {
                 <span className="action-btn-label">Комната мастера</span>
               </button>
             )}
-          </section>
-
-          {isLoggedIn && (
-            <section className="mainpage-characters">
-              <p className="section-heading">Мои персонажи</p>
-              <div className="character-list">
-                {characters === null && (
-                  <div className="character-grid">
-                    <CharacterTileSkeleton />
-                    <CharacterTileSkeleton />
-                    <CharacterTileSkeleton />
-                  </div>
-                )}
-
-                {characters?.length === 0 && (
-                  <div className="character-card empty">
-                    <div className="no-character">Нет персонажа</div>
-                    <button className="create-btn" onClick={() => { window.location.href = '/character/create'; }}>
-                      + Создать персонажа
-                    </button>
-                  </div>
-                )}
-
-                {characters && characters.length > 0 && (
-                  <div className="character-grid">
-                    {characters.map((c: any, idx: number) => (
-                      <div
-                        key={c.id || idx}
-                        className="character-tile"
-                        onClick={() => nav(`/app/${encodeURIComponent(sessionUser.tgId)}/${encodeURIComponent(c.id)}`)}
-                      >
-                        <div className="tile-left">
-                          <img src={c.picture || '/profile_pictures/profile_picture_00.jpg'} alt={c.name || 'avatar'} />
-                        </div>
-                        <div className="tile-right">
-                          <div className="tile-name">{c.name || 'Без имени'}</div>
-                          <div className="tile-class">{c.className || c.class || ''}</div>
-                        </div>
-                        <div className="tile-arrow">›</div>
-                      </div>
-                    ))}
-                    <div className="character-actions">
-                      <button className="create-btn" onClick={() => { window.location.href = '/character/create'; }}>
-                        + Создать персонажа
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </section>
-          )}
+          </nav>
         </main>
-
-        {!isLoggedIn && (
-          <section className="mainpage-auth-section">
-            <div className="auth-container-inline"><Auth /></div>
-          </section>
-        )}
 
         {isLoggedIn && showRoomConfirm && (
           <div className="modal-overlay" onClick={() => setShowRoomConfirm(false)}>

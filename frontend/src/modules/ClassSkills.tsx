@@ -1,3 +1,4 @@
+import { writeCharacter } from '../utils/characterWrite'
 import { useEffect, useState } from "react";
 import "./ClassPreviewSkills.css";
 import { showToast } from '../utils/toast';
@@ -342,11 +343,10 @@ export default function ClassSkills({
         const remoteId = CharacterID.characterId;
         if (userId && remoteId) {
           try {
-            const resp = await fetch(
-              `${API_BASE}/characters/user/${encodeURIComponent(userId)}/${encodeURIComponent(remoteId)}`,
-              { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(next) }
-            );
+            const resp = await writeCharacter(`${API_BASE}/characters/user/${encodeURIComponent(userId)}/${encodeURIComponent(remoteId)}`, 'PUT', character._revision, { skills: next.skills, skillpoints: next.skillpoints });
             if (resp.ok) {
+              const { _revision } = await resp.json();
+              setCharacter((prev: any) => ({ ...prev, _revision }));
               showToast("Навык сохранён на сервере", { type: "success" });
             } else {
               const txt = await resp.text();

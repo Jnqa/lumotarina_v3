@@ -151,7 +151,7 @@ export const CharacterFinalizer: React.FC<Props> = ({ selectedClass }) => {
 
     // 4. Отправляем на сервер
     const response = await fetch(`${API_BASE}/characters/user/${tgId}`, {
-      method: 'POST',
+      credentials: 'include', method: 'POST',
       headers: {
         'Content-Type': 'application/json',
       },

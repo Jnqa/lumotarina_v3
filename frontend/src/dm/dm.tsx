@@ -1,3 +1,4 @@
+import { writeCharacter } from '../utils/characterWrite'
 import { useEffect, useState } from 'react';
 import './dm.css';
 import CharacterCard from './components/CharacterCard';
@@ -23,7 +24,6 @@ export default function DM(){
       if (!lobby || lobby.length===0) return;
       let changed = false;
       const updated = await Promise.all(lobby.map(async (entry:any)=>{
-        if ((entry.hp !== undefined && entry.hp !== null) || entry.level !== undefined) return entry;
         const full = await fetchFullCharacter(entry.ownerId, entry.charId).catch(()=>null);
         if (full) { changed = true; return { ...entry, ...full }; }
         return entry;
@@ -61,15 +61,20 @@ export default function DM(){
   // (removed unused toggleInLobby) - adding is handled inline where needed
 
   async function handleSaveEdited(updated:any){
-    // optimistic local update
-    setAllCharacters(prev => prev.map(p => (p.ownerId===updated.ownerId && p.charId===updated.charId) ? ({...p, ...updated}) : p));
-    saveLobby(lobby.map(p => (p.ownerId===updated.ownerId && p.charId===updated.charId) ? ({...p, ...updated}) : p));
-    setEditing(null);
-    try{
-      await fetch(`${API_BASE}/characters/user/${encodeURIComponent(updated.ownerId)}/${encodeURIComponent(updated.charId)}`, {
-        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(updated)
-      });
-    }catch(e){ console.warn('save edited', e); }
+    try {
+      const url = API_BASE + '/characters/user/' + encodeURIComponent(updated.ownerId) + '/' + encodeURIComponent(updated.charId);
+      const response = await writeCharacter(url, 'PUT', updated._revision, updated);
+      if (!response.ok) {
+        if (![404, 409, 428].includes(response.status)) alert('Ошибка сохранения HTTP ' + response.status);
+        return;
+      }
+      const { _revision } = await response.json();
+      const merge = (p: any) => p.ownerId === updated.ownerId && p.charId === updated.charId
+        ? { ...p, ...updated, _revision } : p;
+      setAllCharacters(prev => prev.map(merge));
+      saveLobby(lobby.map(merge));
+      setEditing(null);
+    } catch { alert('Ошибка соединения при сохранении'); }
   }
 
   async function handleCreateQuest(quest: { title: string; description: string; type: 'team' | 'private' }, character?: any) {
@@ -88,27 +93,25 @@ export default function DM(){
       charactersToUpdate = lobby;
     }
 
-    // Update lobby
-    const updatedLobby = lobby.map((c: any) => {
-      if (charactersToUpdate.find((uc: any) => uc.ownerId === c.ownerId && uc.charId === c.charId)) {
-        const quests = c.quests || [];
-        return { ...c, quests: [...quests, newQuest] };
-      }
-      return c;
-    });
-
-    saveLobby(updatedLobby);
-
-    // Save to server for each character
     for (const c of charactersToUpdate) {
       try {
-        const updated = { ...c, quests: [...(c.quests || []), newQuest] };
-        await fetch(`${API_BASE}/characters/user/${encodeURIComponent(c.ownerId)}/${encodeURIComponent(c.charId)}`, {
-          method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(updated)
+        const quests = [...(c.quests || []), newQuest];
+        const url = API_BASE + '/characters/user/' + encodeURIComponent(c.ownerId) + '/' + encodeURIComponent(c.charId);
+        const response = await writeCharacter(url, 'PUT', c._revision, { quests });
+        if (!response.ok) {
+          if (![404, 409, 428].includes(response.status)) alert('Ошибка записи задания HTTP ' + response.status);
+          continue;
+        }
+        const { _revision } = await response.json();
+        const merge = (p: any) => p.ownerId === c.ownerId && p.charId === c.charId
+          ? { ...p, quests, _revision } : p;
+        setLobby(prev => {
+          const next = prev.map(merge);
+          try { localStorage.setItem('dm_lobby', JSON.stringify(next)); } catch { /* storage unavailable */ }
+          return next;
         });
-      } catch (e) {
-        console.warn('save quest', e);
-      }
+        setAllCharacters(prev => prev.map(merge));
+      } catch { alert('Ошибка соединения при сохранении задания'); }
     }
   }
 

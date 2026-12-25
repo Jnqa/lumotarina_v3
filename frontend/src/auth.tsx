@@ -29,7 +29,7 @@ async function checkSession() {
   return null;
 }
 
-export default function Auth() {
+export default function Auth({ inline = false }: { inline?: boolean }) {
   const navigate = useNavigate();
   const magicToken = getMagicLinkToken();
 
@@ -48,8 +48,9 @@ export default function Auth() {
 
   // Редирект если уже авторизован
   useEffect(() => {
-    checkSession().then(u => { if (u) navigate('/profile'); });
-  }, [navigate]);
+    if (inline || magicToken) return;
+    checkSession().then(u => { if (u) navigate('/profile', { replace: true }); });
+  }, [navigate, inline, magicToken]);
 
   // Автообработка magic link из URL
   useEffect(() => {
@@ -67,7 +68,7 @@ export default function Auth() {
         body: JSON.stringify({ token }),
       });
       const data = await res.json();
-      if (data.success) navigate('/profile?random=0');
+      if (data.success) navigate('/profile', { replace: true });
       else { setStep('error'); setError(data.error || 'Недействительная или истёкшая ссылка'); }
     } catch {
       setStep('error');
@@ -107,7 +108,7 @@ export default function Auth() {
       const data = await res.json();
       if (data.success) {
         setStep('success');
-        setTimeout(() => navigate('/profile?random=0'), 500);
+        navigate('/profile', { replace: true });
       }
       else setError(data.error || 'Неверный логин или пароль');
     } catch {

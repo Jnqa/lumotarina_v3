@@ -53,25 +53,11 @@ function normalizePath(path: string) {
   return path.replace(/^\.\//, "")
 }
 
-export function Gallery({ onSelect, charId }: GalleryProps) {
+export function Gallery({ onSelect }: GalleryProps) {
   const [items, setItems] = useState<GalleryItem[]>([])
   const [selected, setSelected] = useState<GalleryItem | null>(null)
   const [filters, setFilters] = useState<ActiveFilters>({ race: "human" })
   const [loading, setLoading] = useState(true)
-  const [userId, setUserId] = useState<string | null>(null)
-
-  // Получаем userId один раз при монтировании
-  useEffect(() => {
-    fetch("/auth/me", { credentials: "include" })
-      .then((r) => r.ok ? r.json() : null)
-      .then((data) => {
-        if (data?.success && data.user) {
-          setUserId(data.user.tgId || data.user.userId || null)
-        }
-      })
-      .catch(() => {})
-  }, [])
-
   // Загружаем изображения
   useEffect(() => {
     setLoading(true)
@@ -110,45 +96,8 @@ export function Gallery({ onSelect, charId }: GalleryProps) {
     )
   }, [items, filters])
 
-  async function handleSelect() {
-    if (!selected) return
-
-    onSelect?.(selected)
-
-    let targetUserId = userId
-    if (!targetUserId) {
-      console.warn("Нет userId — выбор применён только локально")
-      return
-    }
-
-    let targetCharId = charId
-    if (!targetCharId) {
-      try {
-        const res = await fetch(`/user/${targetUserId}`)
-        if (res.ok) {
-          const chars = await res.json()
-          if (Array.isArray(chars)) {
-            const first = chars.find((c: any) => c && (c.id || c.charId))
-            if (first) targetCharId = String(first.id || first.charId)
-          }
-        }
-      } catch {}
-    }
-
-    if (!targetCharId) {
-      console.warn("Не удалось определить charId")
-      return
-    }
-
-    try {
-      await fetch(`/user/${targetUserId}/${targetCharId}/picture`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ picture: BASE_URL + selected.path }),
-      })
-    } catch (e) {
-      console.error("Ошибка при сохранении картинки", e)
-    }
+  function handleSelect() {
+    if (selected) onSelect?.(selected)
   }
 
   return (
@@ -215,9 +164,9 @@ export function Gallery({ onSelect, charId }: GalleryProps) {
                 if (img.src !== FALLBACK_IMAGE) img.src = FALLBACK_IMAGE
               }}
             />
-            <button className="gallery-modal-select" onClick={handleSelect}>
+            {onSelect && <button className="gallery-modal-select" onClick={handleSelect}>
               Выбрать
-            </button>
+            </button>}
           </div>
         </div>
       )}

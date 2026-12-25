@@ -5,10 +5,11 @@ import LoreEditor from './LoreEditor';
 import WikiEditor from './WikiEditor';
 import type { WikiPage } from './loreWiki';
 import './loreLayout.css';
+import Chronicle from './Chronicle';
 
 const API_BASE = (() => {
-  const runtime = (window as any).__RUNTIME__;
-  return runtime?.VITE_API_BASE || (import.meta as any).env?.VITE_API_BASE || 'http://localhost:3111';
+  const runtime = (window as Window & { __RUNTIME__?: { VITE_API_BASE?: string } }).__RUNTIME__;
+  return runtime?.VITE_API_BASE || import.meta.env?.VITE_API_BASE || 'http://localhost:3111';
 })();
 
 export type Theme = 'light' | 'dark';
@@ -18,7 +19,7 @@ interface LoreLayoutProps {
 }
 
 export default function LoreLayout({ initialBookId }: LoreLayoutProps) {
-  const [activeTab, setActiveTab] = useState<'wiki' | 'stories' | 'editor' | 'wiki-editor'>(initialBookId ? 'stories' : 'wiki');
+  const [activeTab, setActiveTab] = useState<'world' | 'wiki' | 'stories' | 'editor' | 'wiki-editor'>(initialBookId ? 'stories' : 'world');
   const [theme, setTheme] = useState<Theme>('dark');
   const [bookOpen, setBookOpen] = useState(!!initialBookId);
   const [editorAllowed, setEditorAllowed] = useState(false);
@@ -41,16 +42,22 @@ export default function LoreLayout({ initialBookId }: LoreLayoutProps) {
     <div className="lore-layout" data-theme={theme}>
       {!bookOpen && (
         <div className="lore-layout__header">
-          <button className="lore-layout__back" onClick={() => window.history.back()}>
-            ← Home
+          <button aria-label="Назад" className="lore-layout__back" onClick={() => window.history.back()}>
+            ←
           </button>
 
           <div className="lore-layout__tabs">
             <button
+              className={`lore-layout__tab ${activeTab === 'world' ? 'active' : ''}`}
+              onClick={() => setActiveTab('world')}
+            >
+              Мир
+            </button>
+            <button
               className={`lore-layout__tab ${activeTab === 'wiki' ? 'active' : ''}`}
               onClick={() => setActiveTab('wiki')}
             >
-              Wiki
+              Вики
             </button>
             <button
               className={`lore-layout__tab ${activeTab === 'stories' ? 'active' : ''}`}
@@ -80,6 +87,7 @@ export default function LoreLayout({ initialBookId }: LoreLayoutProps) {
       )}
 
       <div className="lore-layout__content">
+        {activeTab === 'world' && <Chronicle />}
         {activeTab === 'wiki' && <LoreWiki canEdit={editorAllowed} onEdit={page => { setWikiPage(page); setActiveTab('wiki-editor'); }} />}
         {activeTab === 'stories' && (
           <EReader theme={theme} onBookOpen={setBookOpen} onThemeToggle={toggleTheme} initialBookId={initialBookId} />

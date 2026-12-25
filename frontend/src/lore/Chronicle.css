@@ -1,0 +1,93 @@
+.lore-layout { height: 100dvh; }
+.lore-layout .lore-layout__header { padding: 4px 8px; overflow-x: auto; }
+.lore-layout .lore-layout__tabs { gap: 0; }
+.lore-layout .lore-layout__back { border: none; font-size: 20px; padding: 6px; }
+.lore-layout .lore-layout__tab { padding: 0 clamp(5px, 2vw, 24px); min-height: 44px; white-space: nowrap; font-size: clamp(14px, 3.8vw, 18px); }
+.lore-layout__content { min-height: 0; }
+.chronicle {
+  flex: 1;
+  overflow-y: auto;
+  background: #080b12;
+  color: #f3e6d1;
+  font: clamp(18px, 1.4vw, 21px)/1.6 Georgia, serif;
+  padding-bottom: max(4rem, env(safe-area-inset-bottom));
+}
+.chronicle > :is(header,p,blockquote) {
+  width: min(89%, 660px);
+  margin: 1.3em auto;
+}
+.chronicle > header {
+  font-size: 12px;
+  color: #ebbe71;
+  letter-spacing: .19em;
+  text-transform: uppercase;
+}
+.chronicle h1 {
+  color: #ffeaca;
+  font: normal clamp(36px, 8vw, 62px)/1.04 Georgia, serif;
+  letter-spacing: -.02em;
+  text-transform: none;
+  text-wrap: balance;
+  margin: .35em 0;
+}
+.chronicle h1::after { content: '── ◇ ──'; display: block; color: #dda94e; font-size: 16px; margin-top: 20px; }
+.chronicle > p:first-of-type::first-letter { float: left; color: #ebbe71; font-size: 3em; line-height: 1; padding-right: 5px; }
+.chronicle > blockquote { font: italic 1.32em/1.35 Georgia, serif; color: #efc884; text-wrap: balance; }
+.chronicle > img, .moon-encounter {
+  display: block;
+  width: min(100%, 980px);
+  margin: auto;
+  aspect-ratio: 16/9;
+  object-fit: cover;
+  mask-image: linear-gradient(transparent, black 9%, black 85%, transparent);
+}
+.chronicle > img:first-child { aspect-ratio: 3/2; max-height: 55svh; }
+.chronicle > a {
+  display: block;
+  width: fit-content;
+  margin: auto;
+  color: #efc884;
+  border: 1px solid #b88c46;
+  padding: .7em 1.4em;
+  text-decoration: none;
+}
+.moon-encounter {
+  position: relative;
+  overflow: hidden;
+  background: black;
+  aspect-ratio: auto;
+  height: min(112vw, 70svh, 660px);
+}
+.moon-encounter img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 47% 32%;
+  transform-origin: 47% 32%;
+}
+@supports (animation-timeline: view()) and (animation-range: cover 10% cover 90%) {
+  @media (prefers-reduced-motion: no-preference) {
+    .moon-encounter { view-timeline-name: --encounter; }
+    .moon-encounter img, .moon-encounter::after {
+      animation: moon-approach linear both;
+      animation-timeline: --encounter;
+      animation-range: cover 4% cover 94%;
+    }
+    .moon-encounter::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(ellipse 46% 23% at 47% 32%, transparent 25%, #000 100%);
+      animation-name: moon-veil;
+    }
+  }
+}
+@keyframes moon-approach {
+  0% { opacity: 0; transform: scale(1); }
+  30%, 71% { opacity: 1; }
+  100% { opacity: 0; transform: scale(1.1); }
+}
+@keyframes moon-veil {
+  0%, 25%, 100% { opacity: 1; }
+  46%, 70% { opacity: 0; }
+}

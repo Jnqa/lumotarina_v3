@@ -87,6 +87,8 @@ export default function Intro() {
     { id: 'classes', label: 'Классы' },
   ];
 
+  if (tab === 'base') return <BasicsPage onClasses={() => setTab('classes')} />;
+
   return (
     <div className="intro">
       <button className="lore-back-top" onClick={() => nav('/')}>← Home</button>
@@ -113,7 +115,6 @@ export default function Intro() {
 
       <div className="intro-content">
         <div className={`tab-panel ${tab}`}>
-          {tab === 'base' && <Base />}
           {tab === 'classes' && <Classes />}
         </div>
       </div>
@@ -121,14 +122,6 @@ export default function Intro() {
   );
 }
 
-
-function Base() {
-  return (
-    <>
-      <BasicsPage />
-    </>
-  );
-}
 
 function Classes() {
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);

@@ -1,3 +1,4 @@
+import { writeCharacter } from './utils/characterWrite'
 import { useState, useEffect } from 'react';
 // Small subset of ability order + emoji used by CharacterEdit to render highlights
 // Added Athletics/Acrobatics/History so they are editable in master-room
@@ -64,21 +65,23 @@ export default function MasterRoom(){
   // helper to get current userId from backend session (cookie)
   // usage: call fetch(`${API_BASE}/auth/me`, { credentials: 'include' }) and read response
 
-  async function loadNotes(){
+  async function currentUserId(): Promise<string | null> {
+    const response = await fetch(`${API_BASE}/auth/me`, { credentials: 'include' });
+    if (!response.ok) return null;
+    const session = await response.json();
+    const id = session?.success && (session.user?.tgId || session.user?.userId);
+    return id ? String(id) : null;
+  }
+
+  async function loadNotes(userId: string){
     try{
-      const s = await fetch(`${API_BASE}/auth/me`, { credentials: 'include' });
-      if (!s.ok) return; const sj = await s.json(); const userId = sj?.success && sj.user ? (sj.user.tgId || sj.user.userId) : null;
-      if (!userId) return;
       const r = await fetch(`${API_BASE}/notes/${userId}`);
       if (r.ok) setNotes(await r.json());
     }catch(e){ console.warn('loadNotes', e); }
   }
 
-  async function loadTags(){
+  async function loadTags(userId: string){
     try{
-      const s = await fetch(`${API_BASE}/auth/me`, { credentials: 'include' });
-      if (!s.ok) return; const sj = await s.json(); const userId = sj?.success && sj.user ? (sj.user.tgId || sj.user.userId) : null;
-      if (!userId) return;
       const r = await fetch(`${API_BASE}/note_tags/${userId}`);
       if (r.ok) setNoteTags(await r.json());
     }catch(e){ console.warn('loadTags', e); }
@@ -103,7 +106,7 @@ export default function MasterRoom(){
     }catch(e){}
   }
 
-  useEffect(()=>{ loadNotes(); loadTags(); loadRandomNames(); }, []);
+  useEffect(()=>{ loadRandomNames(); }, []);
 
   function addTagToForm(tag:string){ if(!tag) return; setNoteForm((f:any)=> ({ ...f, tags: Array.from(new Set([...(f.tags||[]), tag])) })); }
   function removeTagFromForm(tag:string){ setNoteForm((f:any)=> ({ ...f, tags: (f.tags||[]).filter((t:any)=> t!==tag) })); }
@@ -142,7 +145,7 @@ export default function MasterRoom(){
       if (!resp.ok) throw new Error('save failed');
       setNotesModalOpen(false);
       setNoteForm({ type: 'place', title: '', name: '', description: '', tags: [] });
-      await loadNotes(); await loadTags();
+      await Promise.all([loadNotes(userId), loadTags(userId)]);
     }catch(e){ console.warn('saveNote', e); alert('Ошибка сохранения'); }
   }catch(e){ console.warn('saveNoteFromForm', e); alert('Ошибка сохранения'); }
   }
@@ -189,8 +192,10 @@ export default function MasterRoom(){
       console.log('Refreshing master-room data...');
       // reload public lists
       await loadAllCharacters();
-      await loadNotes();
-      await loadTags();
+      try {
+        const userId = await currentUserId();
+        if (userId) await Promise.all([loadNotes(userId), loadTags(userId)]);
+      } catch (error) { console.warn('Notes refresh failed', error); }
 
       // enrich lobby entries with freshest character data
       if (lobby && lobby.length > 0){
@@ -210,31 +215,18 @@ export default function MasterRoom(){
     }catch(e){ console.warn('refreshAllData error', e); alert('Ошибка обновления данных'); }
   }
 
-  // Apply HP changes to characters in lobby and persist to backend
-  async function sendHpUpdate(ownerId:string, charId:string, payload:any){
-    try{
-      await fetch(`${API_BASE}/characters/user/${encodeURIComponent(ownerId)}/${encodeURIComponent(charId)}`, {
-        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
-      });
-    }catch(e){ console.warn('sendHpUpdate error', e); }
-  }
-
-  // Generic updater for character fields
-  async function sendCharacterUpdate(ownerId:string, charId:string, payload:any){
-    try{
-      await fetch(`${API_BASE}/characters/user/${encodeURIComponent(ownerId)}/${encodeURIComponent(charId)}`, {
-        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
-      });
-    }catch(e){ console.warn('sendCharacterUpdate error', e); }
-  }
-
-  function updateLocalCharacterHp(ownerId:string, charId:string, newHp:number){
-    setLobby(prev => {
-      const next = prev.map(x => (x.ownerId===ownerId && x.charId===charId) ? ({ ...x, hp: newHp }) : x);
-      try{ localStorage.setItem('masterroom_lobby', JSON.stringify(next)); }catch(e){}
-      return next;
-    });
-    setAllCharacters(prev => prev.map(x => (x.ownerId===ownerId && x.charId===charId) ? ({ ...x, hp: newHp }) : x));
+  async function sendCharacterUpdate(entry: any, payload: Record<string, number>){
+    const { ownerId, charId, _revision } = entry;
+    try {
+      const url = API_BASE + '/characters/user/' + encodeURIComponent(ownerId) + '/' + encodeURIComponent(charId);
+      const response = await writeCharacter(url, 'PUT', _revision, payload);
+      if (!response.ok) {
+        if (![404, 409, 428].includes(response.status)) alert('Ошибка записи персонажа HTTP ' + response.status);
+        return;
+      }
+      const saved = await response.json();
+      updateLocalCharacterFields(ownerId, charId, { ...payload, _revision: saved._revision });
+    } catch { alert('Не удалось сохранить изменения. Проверьте подключение.'); }
   }
 
   // Generic local updater for arbitrary fields (merges fields into character)
@@ -249,8 +241,6 @@ export default function MasterRoom(){
 
   async function applyHpChangeToCharacter(entry:any, delta:number, setToMax=false){
     if (!entry) return;
-    const ownerId = entry.ownerId;
-    const charId = entry.charId;
     const hp = Number(entry.hp || 0);
     const hpMax = (entry.hpMax !== undefined && entry.hpMax !== null) ? Number(entry.hpMax) : null;
     let newHp = hp;
@@ -261,11 +251,7 @@ export default function MasterRoom(){
       if (hpMax != null) newHp = Math.min(hpMax, newHp);
     }
 
-    // optimistic local update
-    updateLocalCharacterHp(ownerId, charId, newHp);
-
-    // send to backend (only send hp)
-    await sendHpUpdate(ownerId, charId, { hp: newHp });
+    await sendCharacterUpdate(entry, { hp: newHp });
   }
 
   async function healEveryone(amount:number){
@@ -294,13 +280,9 @@ export default function MasterRoom(){
   async function increaseEveryoneLevel(by:number=1){
     if (!lobby || lobby.length===0) { alert('В лобби нет игроков'); return; }
     for (const entry of lobby){
-      const ownerId = entry.ownerId; const charId = entry.charId;
       const cur = Number(entry.level || 0);
       const nextLevel = cur + Number(by || 0);
-      // optimistic update
-      updateLocalCharacterFields(ownerId, charId, { level: nextLevel });
-      // persist
-      await sendCharacterUpdate(ownerId, charId, { level: nextLevel });
+      await sendCharacterUpdate(entry, { level: nextLevel });
     }
   }
 
@@ -308,11 +290,9 @@ export default function MasterRoom(){
   async function addAbilityPointsToEveryone(amount:number){
     if (!lobby || lobby.length===0) { alert('В лобби нет игроков'); return; }
     for (const entry of lobby){
-      const ownerId = entry.ownerId; const charId = entry.charId;
       const cur = Number(entry.abilityPoints || entry.skillPoints || 0);
       const nextVal = cur + Number(amount || 0);
-      updateLocalCharacterFields(ownerId, charId, { abilityPoints: nextVal });
-      await sendCharacterUpdate(ownerId, charId, { abilityPoints: nextVal });
+      await sendCharacterUpdate(entry, { abilityPoints: nextVal });
     }
   }
 
@@ -320,11 +300,9 @@ export default function MasterRoom(){
   async function addSkillPointsToEveryone(amount:number){
     if (!lobby || lobby.length===0) { alert('В лобби нет игроков'); return; }
     for (const entry of lobby){
-      const ownerId = entry.ownerId; const charId = entry.charId;
       const cur = Number(entry.skillpoints || entry.skillPoints || 0);
       const nextVal = cur + Number(amount || 0);
-      updateLocalCharacterFields(ownerId, charId, { skillpoints: nextVal });
-      await sendCharacterUpdate(ownerId, charId, { skillpoints: nextVal });
+      await sendCharacterUpdate(entry, { skillpoints: nextVal });
     }
   }
 
@@ -388,21 +366,19 @@ export default function MasterRoom(){
   }
 
   // load characters when the component mounts so selector is fast
-  useEffect(()=>{ loadAllCharacters(); }, []);
+
 
   // guard: only allow access if current user is listed in backend MASTERS env
   useEffect(() => {
     (async () => {
       try {
-        const s = await fetch(`${API_BASE}/auth/me`, { credentials: 'include' });
-        if (!s.ok) { window.location.href = '/profile'; return; }
-        const sj = await s.json();
-        const userId = sj?.success && sj.user ? (sj.user.tgId || sj.user.userId) : null;
+        const userId = await currentUserId();
         if (!userId) { window.location.href = '/profile'; return; }
         const r = await fetch(`${API_BASE}/auth/is_master/${encodeURIComponent(userId)}`);
         if (!r.ok) { window.location.href = '/profile'; return; }
         const j = await r.json();
         if (!j || !j.isMaster) { window.location.href = '/profile'; return; }
+        await Promise.all([loadNotes(userId), loadTags(userId), loadAllCharacters()]);
       } catch (e) {
         console.warn('master check failed', e);
         window.location.href = '/profile';
@@ -430,8 +406,6 @@ export default function MasterRoom(){
     async function enrichLobby(){
       if (!lobby || lobby.length===0) return;
       const updated = await Promise.all(lobby.map(async (entry:any) => {
-        // skip if already has hp or abilities
-        if (entry && (entry.hp !== undefined || (entry.abilities && Object.keys(entry.abilities).length>0))) return entry;
         const full = await fetchFullCharacter(entry.ownerId, entry.charId);
         return full ? { ...entry, ...full } : entry;
       }));
@@ -470,11 +444,7 @@ export default function MasterRoom(){
             // preserve ownerId/charId when replacing editingChar with fresh DB data
             const withIds = { ...fresh, ownerId: character.ownerId, charId: character.charId };
             // update editing char if modal still open
-            setEditingChar(JSON.parse(JSON.stringify(withIds)));
-            // update lobby and allCharacters with fresh data
-            const nextLobby = (lobby || []).map((x:any) => (x.ownerId===character.ownerId && x.charId===character.charId) ? ({ ...x, ...fresh }) : x);
-            saveLobby(nextLobby);
-            setAllCharacters(prev => prev.map((x:any) => (x.ownerId===character.ownerId && x.charId===character.charId) ? ({ ...x, ...fresh }) : x));
+            setEditingChar((current:any) => current === cloned ? structuredClone(withIds) : current);
           }
         }
       }catch(e){ /* ignore */ }
@@ -545,15 +515,17 @@ export default function MasterRoom(){
       if ('skillpoints' in editingChar) payload.skillpoints = editingChar.skillpoints;
       else if ('skillPoints' in editingChar) payload.skillpoints = editingChar.skillPoints;
 
-      const resp = await fetch(`${API_BASE}/characters/user/${encodeURIComponent(ownerId)}/${encodeURIComponent(charId)}`, {
-        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
-      });
-      if (!resp.ok) throw new Error('Save failed');
+      const resp = await writeCharacter(`${API_BASE}/characters/user/${encodeURIComponent(ownerId)}/${encodeURIComponent(charId)}`, 'PUT', editingChar._revision, payload);
+      if (!resp.ok) {
+        if (![404, 409, 428].includes(resp.status)) alert('Ошибка сохранения HTTP ' + resp.status);
+        return;
+      }
+      const { _revision } = await resp.json();
 
       // update local arrays: lobby and allCharacters (persist lobby)
-      const updatedLobby = (lobby || []).map((x:any) => (x.ownerId===ownerId && x.charId===charId) ? { ...x, ...editingChar } : x);
+      const updatedLobby = (lobby || []).map((x:any) => (x.ownerId===ownerId && x.charId===charId) ? { ...x, ...payload, _revision } : x);
       saveLobby(updatedLobby);
-      setAllCharacters(prev => prev.map((x:any) => (x.ownerId===ownerId && x.charId===charId) ? { ...x, ...editingChar } : x));
+      setAllCharacters(prev => prev.map((x:any) => (x.ownerId===ownerId && x.charId===charId) ? { ...x, ...payload, _revision } : x));
       closeEditModal();
     }catch(e){ console.warn('saveEditedCharacter error', e); alert('Ошибка сохранения'); }
   }
@@ -656,7 +628,7 @@ export default function MasterRoom(){
                   </div>
                   <div style={{display:'flex',gap:8}}>
                     <button className="simple-btn" onClick={async()=>{ setNoteForm(n); setNotesModalOpen(true); }}>Ред.</button>
-                    <button className="simple-btn" onClick={async()=>{ if (!confirm('Удалить?')) return; try{ const s = await fetch(`${API_BASE}/auth/me`, { credentials: 'include' }); if (!s.ok) return; const sj = await s.json(); const userId = sj?.success && sj.user ? (sj.user.tgId || sj.user.userId) : null; if (!userId) return; await fetch(`${API_BASE}/notes/${userId}/${n.id}`, { method: 'DELETE' }); loadNotes(); }catch(e){ console.warn(e); } }}>Удалить</button>
+                    <button className="simple-btn" onClick={async()=>{ if (!confirm('Удалить?')) return; try{ const s = await fetch(`${API_BASE}/auth/me`, { credentials: 'include' }); if (!s.ok) return; const sj = await s.json(); const userId = sj?.success && sj.user ? (sj.user.tgId || sj.user.userId) : null; if (!userId) return; await fetch(`${API_BASE}/notes/${userId}/${n.id}`, { method: 'DELETE' }); loadNotes(userId); }catch(e){ console.warn(e); } }}>Удалить</button>
                   </div>
                 </div>
               ))}

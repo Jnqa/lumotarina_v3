@@ -1,3 +1,4 @@
+import { writeCharacter } from './utils/characterWrite'
 import { useState, useEffect } from 'react';
 import { showToast } from './utils/toast';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -213,7 +214,6 @@ export default function CharacterEdit(){
             console.log('[💟refresh]Character loaded from server:', data);
             setCharacter(data);
             setNoteText(data.note ?? '');
-            setNotesFetchedFor(charId);
 
             // --- 3. Загружаем classMeta через API по имени класса ---
             if (data.class) {
@@ -266,22 +266,18 @@ export default function CharacterEdit(){
       const { ownerId, charId } = getOwnerAndChar();
       if (ownerId && charId) {
         try {
-          const resp = await fetch(`${API_BASE}/characters/user/${encodeURIComponent(ownerId)}/${encodeURIComponent(charId)}`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ story: text })
-          });
+          const resp = await writeCharacter(`${API_BASE}/characters/user/${encodeURIComponent(ownerId)}/${encodeURIComponent(charId)}`, 'PUT', character?._revision, { story: text });
           if (resp.ok) {
             const j = await resp.json();
             if (j && j.success) {
-              setCharacter((prev: any) => ({ ...prev, story: text }));
+              setCharacter((prev: any) => ({ ...prev, _revision: j._revision, story: text }));
               const key = `genhistory_${ownerId}_${charId}`;
               localStorage.setItem(key, text);
               setGenHistory(text);
               showToast('История сохранена', { type: 'success' });
               return true;
             }
-          }
+          } else if ([404, 409, 428].includes(resp.status)) return false;
         } catch (e) {
           // ignore server save error and fallback to localStorage
         }
@@ -468,60 +464,15 @@ export default function CharacterEdit(){
     const { ownerId: derivedOwner, charId: derivedCharId } = getOwnerAndChar();
     const ownerToUse = character?.ownerId || derivedOwner || userId;
     if (!ownerToUse) { showToast('Нужно войти в аккаунт чтобы сохранять изменения.', { type: 'error' }); return; }
-    let remoteId = derivedCharId || character.charId || character.id || character._remoteId || character._id || character.remoteId;
-    // If we don't have a remoteId, try to find matching character on server by name+picture
-    if (!remoteId) {
-      try {
-        const listResp = await fetch(`${API_BASE}/characters/user/${encodeURIComponent(userId)}`);
-        if (listResp.ok) {
-          const chars = await listResp.json();
-          const entries = Array.isArray(chars) ? chars : Object.keys(chars||{}).map(k => ({ id: k, ...chars[k] }));
-          const match = entries.find((c:any) => (c.name === character.name) && ((c.picture || '') === (character.picture || '')) );
-          if (match && match.id) {
-            remoteId = match.id;
-          }
-        }
-      } catch (e) {
-        // ignore lookup errors here; will produce not-synced message below
-      }
-    }
+    const remoteId = derivedCharId;
     if (!remoteId) { showToast('Персонаж не синхронизирован. Создайте персонажа заново.', { type: 'error' }); return; }
     try{
       const payload: any = { ...character };
       delete payload.id; delete payload._id; delete payload.remoteId; delete payload._remoteId; delete payload.ownerId;
-      try {
-        const check = await fetch(`${API_BASE}/characters/user/${encodeURIComponent(ownerToUse)}/${encodeURIComponent(remoteId)}`);
-        if (!check.ok) {
-          const listResp = await fetch(`${API_BASE}/characters/user/${encodeURIComponent(ownerToUse)}`);
-          if (listResp.ok) {
-            const chars = await listResp.json();
-            const entries = Array.isArray(chars) ? chars : Object.keys(chars||{}).map(k => ({ id: k, ...chars[k] }));
-            const match = entries.find((c:any) => (c.name === character.name) && ((c.picture || '') === (character.picture || '')) );
-            if (match && match.id) {
-              remoteId = match.id;
-            } else {
-              console.error('[CharacterEdit.saveToServer] No matching character found');
-              showToast('Не удалось найти соответствующий персонаж на сервере. Сохранение отменено, чтобы не создать дубликат.', { type: 'error' });
-              return;
-            }
-          } else {
-            console.error('[CharacterEdit.saveToServer] Failed to list characters');
-            showToast('Не удалось проверить существование персонажа на сервере. Сохранение отменено.', { type: 'error' });
-            return;
-          }
-        }
-      } catch (e) {
-        console.error('[CharacterEdit.saveToServer] Exception during character check:', e);
-        showToast('Ошибка соединения при проверке персонажа на сервере', { type: 'error' });
-        return;
-      }
-
-      const resp = await fetch(`${API_BASE}/characters/user/${encodeURIComponent(ownerToUse)}/${encodeURIComponent(remoteId)}`, { method: 'PUT', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify(payload)});
+      const resp = await writeCharacter(`${API_BASE}/characters/user/${encodeURIComponent(ownerToUse)}/${encodeURIComponent(remoteId)}`, 'PUT', character?._revision, payload);
       if (resp.ok){
-        // prefer server-returned representation when available
-        let updated = character;
-        try { const j = await resp.json(); if (j) updated = j; } catch(e) { /* ignore non-json response */ }
-        setCharacter(updated);
+        const { _revision } = await resp.json();
+        setCharacter((prev: any) => ({ ...prev, _revision }));
         setEditMode(false);
         showToast('Сохранено', { type: 'success' });
       } else {
@@ -548,10 +499,10 @@ export default function CharacterEdit(){
     const remoteId = getRemoteId();
     if (userId && remoteId) {
       try {
-        const resp = await fetch(`${API_BASE}/characters/user/${encodeURIComponent(userId)}/${encodeURIComponent(remoteId)}/note`, {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ note: newNote })
-        });
+        const resp = await writeCharacter(`${API_BASE}/characters/user/${encodeURIComponent(userId)}/${encodeURIComponent(remoteId)}/note`, 'POST', character?._revision, { note: newNote });
         if (resp.ok) {
+          const { _revision } = await resp.json();
+          setCharacter((c: any) => ({ ...c, _revision }));
           showToast('Заметка сохранена', { type: 'success' });
           setNoteEditMode(false);
         } else {
@@ -568,19 +519,7 @@ export default function CharacterEdit(){
   }
 
   // Resolve the remote id of the character (support several possible field names)
-  function getRemoteId() {
-    // prefer last_opened_character if present, then URL param, then character fields
-    try {
-      try {
-        const last = JSON.parse(localStorage.getItem('last_opened_character') || 'null');
-        if (last && last.charId) return last.charId;
-      } catch (e) { /* ignore parse errors */ }
-      const params = new URLSearchParams(window.location.search);
-      const urlCharId = params.get('charId') || params.get('id');
-      if (urlCharId) return urlCharId;
-    } catch (e) { /* ignore */ }
-    return character ? (character.charId || character.id || character._remoteId || character._id || character.remoteId) : null;
-  }
+  function getRemoteId() { return getOwnerAndChar().charId; }
 
   // Derive both ownerId and charId for calls that need both (prefer explicit ownerId on character)
   function getOwnerAndChar() {
@@ -604,31 +543,7 @@ export default function CharacterEdit(){
     return { ownerId, charId };
   }
 
-  // Fetch the persisted note from server when character is synced (and avoid refetching)
-  const [notesFetchedFor, setNotesFetchedFor] = useState<string | null>(null);
   const [fetchedCharacterFor, setFetchedCharacterFor] = useState<string | null>(null);
-  useEffect(() => {
-    const { ownerId, charId } = getOwnerAndChar();
-    if (!ownerId || !charId) return;
-    if (notesFetchedFor === charId) return; // already fetched for this remote id
-
-    (async () => {
-      try {
-        const resp = await fetch(`${API_BASE}/characters/user/${encodeURIComponent(ownerId)}/${encodeURIComponent(charId)}/note`);
-        if (resp.ok) {
-          const data = await resp.json();
-          if (data && typeof data.note !== 'undefined' && data.note !== null) {
-            setCharacter((c:any) => ({ ...(c||{}), note: data.note }));
-            setNoteText(data.note ?? '');
-          }
-        }
-      } catch (e) {
-        // ignore network errors; leave local state as-is
-      } finally {
-        setNotesFetchedFor(charId);
-      }
-    })();
-  }, [character?.id, character?.charId, character?._id, character?._remoteId, character?.remoteId, API_BASE, notesFetchedFor]);
 
   // Fetch full character from server on initial load (so picture and other fields come from DB)
   useEffect(() => {
@@ -645,7 +560,6 @@ export default function CharacterEdit(){
               setCharacter(data);
               try { localStorage.setItem('last_opened_character', JSON.stringify({ ownerId, charId })); } catch(e) {}
               setNoteText(data.note ?? '');
-              setNotesFetchedFor(charId);
             }
           }
       } catch (e) {
@@ -665,12 +579,10 @@ export default function CharacterEdit(){
     const remoteId = getRemoteId();
     if (userId && remoteId) {
       try {
-        const resp = await fetch(`${API_BASE}/characters/user/${encodeURIComponent(userId)}/${encodeURIComponent(remoteId)}/items`, {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ item: value })
-        });
+        const resp = await writeCharacter(`${API_BASE}/characters/user/${encodeURIComponent(userId)}/${encodeURIComponent(remoteId)}/items`, 'POST', character?._revision, { item: value });
         if (!resp.ok) { const txt = await resp.text(); showToast('Ошибка: ' + (txt || resp.status), { type: 'error' }); return; }
-        // success: update local state
-        setCharacter((c: any) => ({ ...c, inventory: [...(c.inventory || []), value] }));
+        const { _revision } = await resp.json();
+        setCharacter((c: any) => ({ ...c, _revision, inventory: [...(c.inventory || []), value] }));
         showToast('Предмет добавлен', { type: 'success' });
       } catch (e) { showToast('Ошибка соединения', { type: 'error' }); }
     } else {
@@ -686,16 +598,11 @@ export default function CharacterEdit(){
     const remoteId = getRemoteId();
     if (userId && remoteId) {
       try {
-        const resp = await fetch(`${API_BASE}/characters/user/${encodeURIComponent(userId)}/${encodeURIComponent(remoteId)}/items/${index}`, { method: 'DELETE' });
+        const resp = await writeCharacter(`${API_BASE}/characters/user/${encodeURIComponent(userId)}/${encodeURIComponent(remoteId)}/items/${index}`, 'DELETE', character?._revision);
         if (resp.ok) {
-          setCharacter((c: any) => ({ ...c, inventory: (c.inventory || []).filter((_: any, i: number) => i !== index) }));
+          const { _revision } = await resp.json();
+          setCharacter((c: any) => ({ ...c, _revision, inventory: (c.inventory || []).filter((_: any, i: number) => i !== index) }));
           showToast('Предмет удалён', { type: 'success' });
-          return;
-        }
-        // Treat 404 as idempotent success (item already missing on server)
-        if (resp.status === 404) {
-          setCharacter((c: any) => ({ ...c, inventory: (c.inventory || []).filter((_: any, i: number) => i !== index) }));
-          showToast('Предмет удалён (локально)', { type: 'info' });
           return;
         }
         const txt = await resp.text();
@@ -727,9 +634,9 @@ export default function CharacterEdit(){
     if (!item) return;
     const pictureUrl = (typeof item.path === 'string' && item.path.startsWith('http')) ? item.path : (GALLERY_BASE + (item.path || item.file || ''));
     const next = { ...character, picture: pictureUrl };
-    // Gallery already attempts to persist selection to the server before calling onSelect.
+    setEditMode(true);
     setCharacter(next);
-    showToast('Изображение выбрано', { type: 'success' });
+    showToast('Портрет выбран. Сохраните лист.', { type: 'success' });
     setGalleryOpen(false);
   }
 

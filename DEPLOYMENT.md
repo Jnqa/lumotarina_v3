@@ -19,7 +19,6 @@ FIREBASE_CLIENT_ID=your-client-id
 FIREBASE_CLIENT_EMAIL=firebase-adminsdk@example.iam.gserviceaccount.com
 FIREBASE_DATABASE_URL=https://your-project.firebasedatabase.app
 
-TELEGRAM_BOT_TOKEN=your-telegram-bot-token
 MASTERS=
 ADMINS=
 EDITOR_USERS=
@@ -46,7 +45,6 @@ services:
       - NODE_ENV=production
       - FIREBASE_DB_URL=${FIREBASE_DB_URL}
       - CORS_ORIGIN=${CORS_ORIGIN}
-      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}
     ports:
       - "3111:3111"
 ```
@@ -116,7 +114,7 @@ npm run preview  # или используйте Nginx/Apache
 
 ```bash
 # Backend доступен?
-curl http://localhost:3111/auth/telegram-status
+curl -i http://localhost:3111/auth/me  # Без сессии ожидается 401
 
 # Frontend доступен?
 curl http://localhost:5173
@@ -125,7 +123,7 @@ curl http://localhost:5173
 ### 2. Тестировать вход
 
 - Откройте `/auth`
-- Попробуйте все 3 способа входа (Telegram, Magic Link, Password)
+- Попробуйте оба способа входа (Magic Link, Password)
 - Проверьте что cookies установлены правильно
 
 ### 3. Проверить CORS

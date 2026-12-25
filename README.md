@@ -54,7 +54,7 @@
 - **Frontend:** React 19, TypeScript, Vite, React Router.
 - **Карты:** OpenSeadragon и Deep Zoom Image (`.dzi`) с тайловой загрузкой больших карт.
 - **Backend:** Node.js, Express, Firebase Admin SDK.
-- **Авторизация:** Telegram, magic link и логин/пароль; сессия хранится в `httpOnly` JWT-cookie.
+- **Авторизация:** magic link и логин/пароль; сессия хранится в `httpOnly` JWT-cookie.
 - **Хранилище:** Firebase и S3-совместимое object storage для wiki, изображений и медиа.
 - **Инфраструктура:** Docker Compose, Nginx и HTTPS-сертификаты для production-развертывания.
 
@@ -66,7 +66,6 @@
 
 - Node.js 14+ и npm 6+.
 - Firebase-проект с настроенным Realtime Database.
-- Telegram-бот, если нужен вход через Telegram.
 - S3-совместимое хранилище, если используются удаленные медиа и wiki.
 
 ### Установка
@@ -105,7 +104,6 @@ npm run dev --prefix frontend
 | `FIREBASE_CLIENT_ID` | Client ID сервисного аккаунта Firebase. |
 | `FIREBASE_CLIENT_EMAIL` | Email сервисного аккаунта Firebase. |
 | `FIREBASE_DATABASE_URL` | URL Firebase Realtime Database. |
-| `TELEGRAM_BOT_TOKEN` | Токен Telegram-бота для авторизации и интеграции. |
 | `CORS_ORIGIN` | Разрешенные origin фронтенда; для нескольких адресов используйте формат, принятый backend-конфигурацией. |
 | `MASTERS` | Список пользователей, которым доступна роль мастера. |
 | `ADMINS` | Список пользователей с административными правами. |
@@ -135,7 +133,6 @@ FIREBASE_CLIENT_ID=your-client-id
 FIREBASE_CLIENT_EMAIL=firebase-adminsdk@example.iam.gserviceaccount.com
 FIREBASE_DATABASE_URL=https://your-project.firebasedatabase.app
 
-TELEGRAM_BOT_TOKEN=your-telegram-bot-token
 MASTERS=
 ADMINS=
 EDITOR_USERS=

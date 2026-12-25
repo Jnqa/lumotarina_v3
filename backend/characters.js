@@ -3,6 +3,42 @@ const fs = require('fs');
 const path = require('path');
 const admin = require('firebase-admin');
 const router = express.Router();
+const { randomUUID } = require('node:crypto');
+
+// Records predating versioning acquire a unique revision on their first write.
+const revisionOf = (record, owner, key) => record._revision ?? JSON.stringify([String(owner), String(key)]);
+const { requireAuth } = require('./auth');
+
+function hasRole(raw, id) {
+  if (!raw) return false;
+  let ids;
+  try { ids = JSON.parse(raw); }
+  catch { ids = raw.split(',').map(value => value.trim()); }
+  if (!Array.isArray(ids)) ids = [ids];
+  return ids.some(value => ['string', 'number'].includes(typeof value) && String(value) === id);
+}
+
+function authorizeWrite(req, res, next) {
+  const { id, charId } = req.params;
+  const validKey = key => typeof key === 'string' && key.trim() && !/[./#$[\]\x00-\x1f\x7f]/.test(key);
+  if (!validKey(id) || (charId !== undefined && !validKey(charId))) {
+    return res.status(400).json({ error: 'Invalid identifier' });
+  }
+  const actor = req.user?.tgId;
+  if (!['number', 'string'].includes(typeof actor) || !validKey(String(actor))) {
+    return res.status(401).json({ error: 'Invalid session' });
+  }
+  const uid = String(actor);
+  const masterEdit = req.method === 'PUT' && hasRole(process.env.MASTERS || process.env.MASTERS_LIST, uid);
+  if (uid !== id && !masterEdit && !hasRole(process.env.ADMINS || process.env.ADMINS_LIST, uid)) {
+    return res.status(403).json({ error: 'Forbidden' });
+  }
+  if (req.method !== 'DELETE' && (!req.body || typeof req.body !== 'object' ||
+      Array.isArray(req.body) || !Object.keys(req.body).length)) {
+    return res.status(400).json({ error: 'Expected an object' });
+  }
+  next();
+}
 
 const teaData = require('./characters/tea_master.json');
 
@@ -122,7 +158,11 @@ router.get('/user/:id', async (req, res) => {
   try {
     const charsRef = admin.database().ref(`characters/${tg_id}`);
     const snapshot = await charsRef.once('value');
-    res.json(snapshot.val() || []);
+    const records = snapshot.val() || [];
+    for (const [key, record] of Object.entries(records)) {
+      if (record && typeof record === 'object') record._revision = revisionOf(record, tg_id, key);
+    }
+    res.json(records);
   } catch (e) {
     console.error('GET /characters/user/:id error', e);
     res.status(500).json({ error: 'Server error' });
@@ -143,13 +183,14 @@ router.get('/user/:id/:charId', async (req, res) => {
     const hpMax = data?.hpMax || 0;
     const con = data?.abilities?.Constitution || 0;
     const TotalMaxHP = hpMax + con;
-    const result = { ...data, id: charId, totalMaxHP: TotalMaxHP };
+    const result = { ...data, _revision: revisionOf(data, tg_id, charId), id: charId, totalMaxHP: TotalMaxHP };
     // If fields query specified, return only requested fields
     if (fields) {
       const requested = String(fields).split(',').map(f => f.trim()).filter(Boolean);
       const out = {};
       requested.forEach(f => {
-        if (f === 'name') {
+        if (f === '_revision') out._revision = revisionOf(data, tg_id, charId);
+        else if (f === 'name') {
           out.name = data.name || data.title || null;
         } else if (f === 'id' || f === 'charId') {
           out[f] = charId;
@@ -209,6 +250,7 @@ router.get('/list', async (req, res) => {
         if (!ch) return;
         out.push({
           ownerId: userId,
+          _revision: revisionOf(ch, userId, charId),
           ownerDisplayName,
           charId: charId,
           name: ch.name || ch.title || `char_${charId}`,
@@ -224,10 +266,9 @@ router.get('/list', async (req, res) => {
 });
 
 // Создать нового персонажа
-router.post('/user/:id', async (req, res) => {
+router.post('/user/:id', requireAuth, authorizeWrite, async (req, res) => {
   const tg_id = req.params.id;
   const character = req.body;
-  console.log('POST /characters/user/:id incoming body:', JSON.stringify(character));
   try {
     const charsRef = admin.database().ref(`characters/${tg_id}`);
     // Get all existing character keys and find the max numeric id
@@ -238,214 +279,125 @@ router.post('/user/:id', async (req, res) => {
       const num = parseInt(key, 10);
       if (!isNaN(num) && num > maxId) maxId = num;
     });
-    const newId = String(maxId + 1);
-    const newCharRef = charsRef.child(newId);
-    character.id = Number(newId);
-    await newCharRef.set(character);
-    console.log(`Created character for ${tg_id} with id ${newId}`);
-    res.json({ success: true, id: newId });
+    const _revision = randomUUID();
+    // A competing request may have claimed the same key since the snapshot.
+    for (let offset = 1; offset <= 16; offset++) {
+      const id = maxId + offset;
+      if (!Number.isSafeInteger(id)) break;
+      const result = await charsRef.child(String(id)).transaction(current =>
+        current === null ? { ...character, id, _revision } : undefined
+      );
+      if (result.committed) return res.json({ success: true, id: String(id), _revision });
+    }
+    return res.status(409).json({ error: 'Could not allocate a character ID' });
   } catch (e) {
     console.error('POST /characters/user/:id error', e);
     res.status(500).json({ error: 'Server error' });
   }
 });
 
-// Обновить существующего персонажа
-router.put('/user/:id/:charId', async (req, res) => {
-  const tg_id = req.params.id;
-  const charId = req.params.charId;
-  const update = req.body;
-  console.log(`[PUT] /characters/user/${tg_id}/${charId}`, 'Updating with:', Object.keys(update).join(', '));
+// Every writer compares the revision inside the same RTDB transaction.
+function writeCharacter(change) {
+  return async (req, res) => {
+    const expected = req.body?._revision;
+    if (typeof expected !== 'string' || !expected) {
+      return res.status(428).json({ error: 'Reload character before saving' });
+    }
+    const { id, charId } = req.params;
+    const revision = randomUUID();
+    try {
+      const ref = admin.database().ref(`characters/${id}/${charId}`);
+      let removed = false;
+      const result = await ref.transaction(current => {
+        // A cold SDK cache can initially supply null. Propose null so Firebase
+        // checks the server and retries with its actual value when necessary.
+        removed = current !== null && change === removeCharacter;
+        if (current === null) return null;
+        if (revisionOf(current, id, charId) !== expected) return undefined;
+        const next = change(current, req);
+        if (next == null) return next; // undefined aborts, null deletes
+        return { ...next, _revision: revision };
+      });
+      if (!result.committed) return res.status(409).json({ error: 'Update conflict' });
+      if (!result.snapshot.exists()) {
+        if (change === removeCharacter && removed) return res.json({ success: true });
+        return res.status(404).json({ error: 'Not found' });
+      }
+      res.json({ success: true, _revision: revision });
+    } catch (error) {
+      console.error('Character transaction failed', error.code);
+      res.status(500).json({ error: 'Server error' });
+    }
+  };
+}
+
+function removeCharacter() { return null; }
+
+const guards = [requireAuth, authorizeWrite];
+const pathToCharacter = '/user/:id/:charId';
+
+router.put(pathToCharacter, ...guards, (req, res, next) => {
+  if (Object.keys(req.body).some(key => key.includes('/'))) {
+    return res.status(400).json({ error: 'Expected top-level fields' });
+  }
+  next();
+}, writeCharacter((current, req) => {
+  const patch = { ...req.body };
+  for (const key of ['id', '_revision', 'totalMaxHP']) delete patch[key];
+  return { ...current, ...patch };
+}));
+
+router.delete(pathToCharacter, ...guards, writeCharacter(removeCharacter));
+
+const items = ['/inventory', '/items'].map(suffix => pathToCharacter + suffix);
+router.post(items, ...guards, (req, res, next) => {
+  if (!req.body.item) return res.status(400).json({ error: 'Item is required' });
+  next();
+}, writeCharacter((current, req) => ({
+  ...current, inventory: [...(Array.isArray(current.inventory) ? current.inventory : []), req.body.item]
+})));
+
+router.delete(items.map(url => url + '/:index'), ...guards, (req, res, next) => {
+  const { index } = req.params;
+  if (!/^\d+$/.test(index) || !Number.isSafeInteger(Number(index))) {
+    return res.status(400).json({ error: 'Invalid index' });
+  }
+  next();
+}, writeCharacter((current, req) => {
+  const inventory = Array.isArray(current.inventory) ? [...current.inventory] : [];
+  const index = Number(req.params.index);
+  if (index >= inventory.length) return undefined;
+  inventory.splice(index, 1);
+  return { ...current, inventory };
+}));
+
+router.get(pathToCharacter + '/items', async (req, res) => {
   try {
-    const charRef = admin.database().ref(`characters/${tg_id}/${charId}`);
-    await charRef.update(update);
-    console.log(`[PUT] Character updated successfully:`, charId);
-    res.json({ success: true });
-  } catch (e) {
-    console.error('PUT /characters/user/:id/:charId error', e);
+    const { id, charId } = req.params;
+    const snapshot = await admin.database().ref(`characters/${id}/${charId}/inventory`).once('value');
+    res.json(Array.isArray(snapshot.val()) ? snapshot.val() : []);
+  } catch {
     res.status(500).json({ error: 'Server error' });
   }
 });
 
-// Удалить персонажа
-router.delete('/user/:id/:charId', async (req, res) => {
-  const tg_id = req.params.id;
-  const charId = req.params.charId;
-  try {
-    const charRef = admin.database().ref(`characters/${tg_id}/${charId}`);
-    await charRef.remove();
-    res.json({ success: true });
-  } catch (e) {
-    console.error('DELETE /characters/user/:id/:charId error', e);
-    res.status(500).json({ error: 'Server error' });
-  }
-});
-
-// Добавить предмет в инвентарь персонажа
-router.post('/user/:id/:charId/inventory', async (req, res) => {
-  const tg_id = req.params.id;
-  const charId = req.params.charId;
-  const { item } = req.body;
-  if (!item) return res.status(400).json({ error: 'Item is required' });
-  try {
-    const charRef = admin.database().ref(`characters/${tg_id}/${charId}`);
-    await charRef.transaction(current => {
-      if (!current) return current;
-      const inv = Array.isArray(current.inventory) ? [...current.inventory] : [];
-      inv.push(item);
-      return { ...current, inventory: inv };
-    });
-    res.json({ success: true });
-  } catch (e) {
-    console.error('POST /characters/user/:id/:charId/inventory error', e);
-    res.status(500).json({ error: 'Server error' });
-  }
-});
-
-// Alias: POST /items -> same as /inventory (keeps compatibility with frontend calls)
-router.post('/user/:id/:charId/items', async (req, res) => {
-  const tg_id = req.params.id;
-  const charId = req.params.charId;
-  const { item } = req.body;
-  if (!item) return res.status(400).json({ error: 'Item is required' });
-  try {
-    const charRef = admin.database().ref(`characters/${tg_id}/${charId}`);
-    await charRef.transaction(current => {
-      if (!current) return current;
-      const inv = Array.isArray(current.inventory) ? [...current.inventory] : [];
-      inv.push(item);
-      return { ...current, inventory: inv };
-    });
-    res.json({ success: true });
-  } catch (e) {
-    console.error('POST /characters/user/:id/:charId/items error', e);
-    res.status(500).json({ error: 'Server error' });
-  }
-});
-// Получить список предметов (inventory) персонажа — для отладки
-router.get('/user/:id/:charId/items', async (req, res) => {
-  const tg_id = req.params.id;
-  const charId = req.params.charId;
-  try {
-    const invRef = admin.database().ref(`characters/${tg_id}/${charId}/inventory`);
-    const snap = await invRef.once('value');
-    const inv = snap.val();
-    // Возвращаем пустой массив, если инвентарь не задан
-    res.json(Array.isArray(inv) ? inv : []);
-  } catch (e) {
-    console.error('GET /characters/user/:id/:charId/items error', e);
-    res.status(500).json({ error: 'Server error' });
-  }
-});
-
-// Удалить предмет по индексу из инвентаря персонажа
-router.delete('/user/:id/:charId/inventory/:index', async (req, res) => {
-  const tg_id = req.params.id;
-  const charId = req.params.charId;
-  const index = parseInt(req.params.index, 10);
-  if (isNaN(index)) return res.status(400).json({ error: 'Invalid index' });
-  try {
-    const charRef = admin.database().ref(`characters/${tg_id}/${charId}`);
-    await charRef.transaction(current => {
-      if (!current) return current;
-      const inv = Array.isArray(current.inventory) ? [...current.inventory] : [];
-      if (index < 0 || index >= inv.length) return current;
-      inv.splice(index, 1);
-      return { ...current, inventory: inv };
-    });
-    res.json({ success: true });
-  } catch (e) {
-    console.error('DELETE /characters/user/:id/:charId/inventory/:index error', e);
-    res.status(500).json({ error: 'Server error' });
-  }
-});
-
-// Alias: DELETE /items/:index -> same as /inventory/:index (compatibility)
-router.delete('/user/:id/:charId/items/:index', async (req, res) => {
-  const tg_id = req.params.id;
-  const charId = req.params.charId;
-  const index = parseInt(req.params.index, 10);
-  if (isNaN(index)) return res.status(400).json({ error: 'Invalid index' });
-  try {
-    const charRef = admin.database().ref(`characters/${tg_id}/${charId}`);
-    await charRef.transaction(current => {
-      if (!current) return current;
-      const inv = Array.isArray(current.inventory) ? [...current.inventory] : [];
-      if (index < 0 || index >= inv.length) return current;
-      inv.splice(index, 1);
-      return { ...current, inventory: inv };
-    });
-    res.json({ success: true });
-  } catch (e) {
-    console.error('DELETE /characters/user/:id/:charId/items/:index error', e);
-    res.status(500).json({ error: 'Server error' });
-  }
-});
-
-// Получить/обновить заметку персонажа
-router.get('/user/:id/:charId/note', async (req, res) => {
-  const tg_id = req.params.id;
-  const charId = req.params.charId;
-  try {
-    const noteRef = admin.database().ref(`characters/${tg_id}/${charId}/note`);
-    const snap = await noteRef.once('value');
-    const note = snap.val();
-    res.json({ note: note || '' });
-  } catch (e) {
-    console.error('GET /characters/user/:id/:charId/note error', e);
-    res.status(500).json({ error: 'Server error' });
-  }
-});
-
-router.post('/user/:id/:charId/note', async (req, res) => {
-  const tg_id = req.params.id;
-  const charId = req.params.charId;
-  const { note } = req.body;
-  // note can be empty string; normalize to string
-  try {
-    const charRef = admin.database().ref(`characters/${tg_id}/${charId}`);
-    await charRef.transaction(current => {
-      if (!current) return current;
-      return { ...current, note: typeof note === 'string' ? note : '' };
-    });
-    res.json({ success: true });
-  } catch (e) {
-    console.error('POST /characters/user/:id/:charId/note error', e);
-    res.status(500).json({ error: 'Server error' });
-  }
-});
-
-// Получить/обновить изображение персонажа
-router.get('/user/:id/:charId/picture', async (req, res) => {
-  const tg_id = req.params.id;
-  const charId = req.params.charId;
-  try {
-    const picRef = admin.database().ref(`characters/${tg_id}/${charId}/picture`);
-    const snap = await picRef.once('value');
-    const picture = snap.val();
-    res.json({ picture: picture || 'profile_picture_00.jpg' });
-  } catch (e) {
-    console.error('GET /characters/user/:id/:charId/picture error', e);
-    res.status(500).json({ error: 'Server error' });
-  }
-});
-
-router.post('/user/:id/:charId/picture', async (req, res) => {
-  const tg_id = req.params.id;
-  const charId = req.params.charId;
-  const { picture } = req.body;
-  try {
-    const charRef = admin.database().ref(`characters/${tg_id}/${charId}`);
-    await charRef.transaction(current => {
-      if (!current) return current;
-      return { ...current, picture: typeof picture === 'string' ? picture : 'profile_picture_00.jpg' };
-    });
-    res.json({ success: true });
-  } catch (e) {
-    console.error('POST /characters/user/:id/:charId/picture error', e);
-    res.status(500).json({ error: 'Server error' });
-  }
-});
+for (const [field, fallback] of [['note', ''], ['picture', 'profile_picture_00.jpg']]) {
+  const route = pathToCharacter + '/' + field;
+  router.get(route, async (req, res) => {
+    try {
+      const { id, charId } = req.params;
+      const snapshot = await admin.database().ref(`characters/${id}/${charId}`).once('value');
+      const record = snapshot.val();
+      if (!record) return res.status(404).json({ error: 'Not found' });
+      res.json({ [field]: record[field] || fallback, _revision: revisionOf(record, id, charId) });
+    } catch {
+      res.status(500).json({ error: 'Server error' });
+    }
+  });
+  router.post(route, ...guards, (req, res, next) => {
+    if (typeof req.body[field] !== 'string') return res.status(400).json({ error: 'Expected text' });
+    next();
+  }, writeCharacter((current, req) => ({ ...current, [field]: req.body[field] })));
+}
 
 module.exports = router;
-

@@ -4,7 +4,7 @@
   "main": "index.js",
   "type": "commonjs",
   "scripts": {
-    "start": "node index.js",
+    "start": "node --dns-result-order=ipv4first --no-network-family-autoselection index.js",
     "test-chatapi": "node test_chatapi.js",
     "migrate-wiki": "node migrate-wiki.js",
     "upload-wiki": "node upload-wiki.js"
@@ -19,7 +19,6 @@
     "firebase-admin": "^13.5.0",
     "iconv-lite": "^0.7.3",
     "jsonwebtoken": "^9.0.2",
-    "node-fetch": "^2.6.7",
-    "node-telegram-bot-api": "^0.66.0"
+    "node-fetch": "^2.6.7"
   }
 }

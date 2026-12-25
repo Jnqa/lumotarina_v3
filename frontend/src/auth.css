@@ -94,7 +94,6 @@
 }
 
 /* ─── Sections ─── */
-.telegram-section,
 .link-section {
   display: flex;
   flex-direction: column;
@@ -113,9 +112,7 @@
 
 /* ─── Inputs ─── */
 .auth-input,
-.auth-link-input,
-.tg-available,
-.tg-unavailable {
+.auth-link-input {
   padding: 11px 14px;
   background: rgba(14, 16, 24, 0.75);
   border: 1px solid rgba(210, 170, 80, 0.22);
@@ -132,8 +129,7 @@
 }
 
 .auth-input:focus,
-.auth-link-input:focus,
-.tg-available:focus {
+.auth-link-input:focus {
   border-color: rgba(210, 170, 80, 0.55);
   background: rgba(20, 22, 34, 0.85);
 }
@@ -149,25 +145,6 @@
   font-family: 'Crimson Pro', serif !important;
   font-weight: 400 !important;
   font-style: italic;
-}
-
-/* Telegram available state */
-.tg-available {
-  border-color: rgba(0, 136, 204, 0.35);
-  background: rgba(0, 136, 204, 0.07);
-  color: #e8e0cc;
-}
-
-.tg-available:focus {
-  border-color: rgba(0, 136, 204, 0.6);
-}
-
-/* Telegram unavailable state */
-.tg-unavailable {
-  border: 1px solid rgba(200, 80, 60, 0.35) !important;
-  background: rgba(120, 40, 20, 0.3) !important;
-  color: rgba(220, 180, 150, 0.7) !important;
-  box-shadow: none;
 }
 
 /* ─── Base button reset ─── */
@@ -215,14 +192,6 @@
 
 .in-btn:active {
   transform: translateY(0);
-}
-
-/* Unavailable state on button */
-.tg-unavailable.in-btn,
-button.tg-unavailable {
-  background: rgba(120, 40, 20, 0.3) !important;
-  border: 1px solid rgba(200, 80, 60, 0.3) !important;
-  color: rgba(220, 160, 130, 0.6) !important;
 }
 
 /* ─── Paste button (square icon btn) ─── */
@@ -326,18 +295,6 @@ button.tg-unavailable {
 }
 
 /* ─── Alerts ─── */
-.telegram-down {
-  background: rgba(120, 60, 10, 0.35);
-  color: rgba(240, 200, 140, 0.9);
-  padding: 9px 12px;
-  border: 1px solid rgba(200, 130, 40, 0.3);
-  border-radius: 10px;
-  font-family: 'Crimson Pro', serif;
-  font-size: 13px;
-  position: relative;
-  z-index: 2;
-  text-align: left;
-}
 
 .error {
   color: rgba(240, 120, 100, 0.9);
