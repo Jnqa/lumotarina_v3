@@ -1,101 +1,53 @@
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import DraftRecovery from '../DraftRecovery'
+import { useCharacterSheet } from '../hooks/characterSheetContext'
+import type { CharacterType } from '../hooks/useCharacter'
 import { draftKey } from '../../utils/characterWrite'
-import { writeCharacter } from '../../utils/characterWrite'
-// removed unused React import (using automatic JSX runtime)
-import { useEffect, useState } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
 import { showToast } from '../../utils/toast'
 import './NotesPage.css'
 
 export default function NotesPage() {
-  const params = useParams()
-  return <NotesEditor key={JSON.stringify(params)} />
-}
+  const { character, saving, save, url } = useCharacterSheet()
+  const [draft, setDraft] = useState<{ text: string; snapshot: CharacterType } | null>(null)
+  if (!character) return null
+  const snapshot = character
+  const noteText = draft?.text ?? snapshot.note ?? ''
 
-function NotesEditor() {
-  const { userId, charId } = useParams<{ userId: string; charId: string }>()
-  const nav = useNavigate()
-  const [revision, setRevision] = useState<string>()
-  const [noteText, setNoteText] = useState<string>('')
-  const [loading, setLoading] = useState<boolean>(true)
-  const [saving, setSaving] = useState<boolean>(false)
-
-  const API_BASE = (import.meta as any).env?.VITE_API_BASE || 'http://localhost:3111'
-
-  const url = `${API_BASE}/characters/user/${encodeURIComponent(userId || "")}/${encodeURIComponent(charId || "")}/note`
-  useEffect(() => {
-    if (!userId || !charId) {
-      setLoading(false)
-      return
-    }
-
-    setLoading(true)
-    fetch(`${API_BASE}/characters/user/${encodeURIComponent(userId)}/${encodeURIComponent(charId)}/note`)
-      .then((res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`)
-        return res.json()
-      })
-      .then((data) => {
-        setRevision(data._revision)
-        setNoteText(data.note || '')
-      })
-      .catch((err) => {
-        console.error('[NotesPage] load note error', err)
-        showToast('Не удалось загрузить заметку', { type: 'error' })
-      })
-      .finally(() => setLoading(false))
-  }, [userId, charId, API_BASE])
+  function updateNote(text: string) {
+    setDraft(current => ({ text, snapshot: current?.snapshot ?? snapshot }))
+  }
 
   async function saveNote() {
-    if (!userId || !charId) {
-      showToast('Не указан пользователь или персонаж', { type: 'error' })
-      return
-    }
-    setSaving(true)
     try {
-      const resp = await writeCharacter(`${API_BASE}/characters/user/${encodeURIComponent(userId)}/${encodeURIComponent(charId)}/note`, 'POST', revision, { note: noteText || '' })
-      if (resp.ok) {
-        setRevision((await resp.json())._revision)
-        showToast('Заметка сохранена', { type: 'success' })
-      } else {
-        const text = await resp.text()
-        showToast('Ошибка при сохранении заметки: ' + (text || resp.status), { type: 'error' })
-      }
-    } catch (e) {
-      console.error('[NotesPage] save note error', e)
-      showToast('Ошибка соединения при сохранении заметки', { type: 'error' })
-    } finally {
-      setSaving(false)
+      await save({ note: noteText }, draft?.snapshot ?? snapshot, 'POST')
+      setDraft(null)
+      showToast('Заметка сохранена', { type: 'success' })
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Не удалось сохранить заметку', { type: 'error' })
     }
   }
 
   return (
-    <main className="notes-page">
+    <div className="notes-page">
       <div className="notes-header">
         <h1>Заметки</h1>
-        <button className="btn-back" onClick={() => nav(-1)}>x</button>
+        <Link className="btn-back" to="character" aria-label="К карточке персонажа">×</Link>
       </div>
-
-      {loading ? (
-        <div className="notes-loading">Загрузка летописи...</div>
-      ) : (
-        <div className="notes-container">
-          {revision && <DraftRecovery notes storageKey={draftKey(url)} current={{note:noteText}} apply={fields=>setNoteText(String(fields.note))} />}
-          <textarea
-            className="notes-textarea"
-            value={noteText}
-            onChange={(e) => setNoteText(e.target.value)}
-            placeholder="Запишите свои подвиги здесь..."
-          />
-          <button 
-            className="btn-save" 
-            onClick={saveNote} 
-            disabled={saving}
-          >
-            {saving ? 'Перо пишет...' : 'Запечатать запись'}
-          </button>
-        </div>
-      )}
-    </main>
+      <div className="notes-container">
+        {snapshot._revision && <DraftRecovery notes storageKey={draftKey(`${url}/note`)} current={{ note: noteText }} apply={fields => updateNote(String(fields.note))} />}
+        <textarea
+          className="notes-textarea"
+          aria-label="Текст заметки"
+          value={noteText}
+          disabled={saving}
+          onChange={event => updateNote(event.target.value)}
+          placeholder="Запишите свои подвиги здесь..."
+        />
+        <button className="btn-save" onClick={saveNote} disabled={saving}>
+          Запечатать запись
+        </button>
+      </div>
+    </div>
   )
 }

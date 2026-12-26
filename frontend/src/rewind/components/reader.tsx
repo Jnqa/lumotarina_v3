@@ -1,9 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import './reader.css';
 
-interface ReaderProps {
-  url: string;
-  onClose: () => void;
+import Participants from '../Participants'
+import { displayDate, heroInfo, illustrate, imageUrl, type Game, type Hero } from '../journal'
+
+type ReaderProps = {
+  game: Game
+  heroes: Hero[]
+  draft?: string
+  onClose: () => void
+  onEdit?: () => void
 }
 
 function parseFrontmatter(raw: string) {
@@ -11,12 +17,12 @@ function parseFrontmatter(raw: string) {
   raw = raw.replace(/^\uFEFF/, '');
 
   const match = raw.match(
-    /^---\s*[\r\n]+([\s\S]*?)[\r\n]+---[\r\n]*/m
+    /^---\s*[\r\n]+([\s\S]*?)[\r\n]+---[\r\n]*/
   );
 
   if (!match) {
     return {
-      fm: {},
+      fm: {} as Record<string, string | string[]>,
       body: raw.trim(),
     };
   }
@@ -24,7 +30,7 @@ function parseFrontmatter(raw: string) {
   const fmRaw = match[1];
   const body = raw.slice(match[0].length).trim();
 
-  const fm: any = {};
+  const fm: Record<string, string | string[]> = {};
 
   for (const line of fmRaw.split(/\r?\n/)) {
     const idx = line.indexOf(':');
@@ -69,68 +75,29 @@ function renderInline(text: string): React.ReactNode {
   return parts.length === 1 && typeof parts[0] === 'string' ? parts[0] : <>{parts}</>;
 }
 
-export default function Reader({ url, onClose }: ReaderProps) {
-  const [raw, setRaw] = useState<string>('');
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
 
-  const loadingPhrases = [ 
-    'Восстанавливаем следы прошлого...', 
-    'Собираем фрагменты воспоминаний...', 
-    'Пески времени приходят в движение...', 
-    'Извлекаем уцелевшие записи...', 
-    'Хроника медленно проявляется...', 
-    'Эхо старых событий становится громче...', 
-    'Пески времени собирают утерянные события...',
-    'Архив воспоминаний нестабилен...', 
-    'Восстанавливаем хронологию событий...', 
-    'Пески времени переносят вас в прошлое...'
-  ];
-
-  const [loadingPhrase, setLoadingPhrase] = useState(loadingPhrases[0]);
-
+export default function Reader({ game, heroes, draft, onClose, onEdit }: ReaderProps) {
+  const [raw, setRaw] = useState(draft)
+  const [error, setError] = useState('')
+  const [large, setLarge] = useState(false)
   useEffect(() => {
-    if (!loading) return;
+    if (draft !== undefined) return
+    const controller = new AbortController()
+    fetch(game.content, { signal: controller.signal, cache: 'no-store' }).then(response => {
+      if (!response.ok) throw Error()
+      return response.text()
+    }).then(setRaw).catch(() => {
+      if (!controller.signal.aborted) setError('Не удалось загрузить текст игры.')
+    })
+    return () => controller.abort()
+  }, [game.content, draft])
 
-    const interval = setInterval(() => {
-        setLoadingPhrase((prev) => {
-        const available = loadingPhrases.filter(
-            (p) => p !== prev
-        );
-
-        return available[
-            Math.floor(Math.random() * available.length)
-        ];
-        });
-    }, 2600);
-
-    return () => clearInterval(interval);
-    }, [loading]);
-
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    setError(null);
-    (async () => {
-      try {
-        const r = await fetch(url);
-        if (!r.ok) throw new Error(`Fetch failed: ${r.status}`);
-        const text = await r.text();
-        if (!cancelled) setRaw(text);
-      } catch (e: any) {
-        if (!cancelled) setError(e?.message || 'Ошибка загрузки');
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-    return () => { cancelled = true; };
-  }, [url]);
-
-  const { fm, body } = parseFrontmatter(raw || '');
-
+  const { fm, body } = parseFrontmatter(raw || '')
+  const party = heroes.length ? heroes : Array.isArray(fm.characters) ? fm.characters.map(heroInfo) : []
+  const cover = imageUrl(game.cover)
   // Simple block renderer: headings, blockquote, code blocks, paragraphs
   function renderBody() {
-    const lines = body.split('\n');
+    const lines = illustrate(game, body).split(/\r?\n/);
     const out: React.ReactNode[] = [];
     let i = 0;
     while (i < lines.length) {
@@ -169,12 +136,18 @@ export default function Reader({ url, onClose }: ReaderProps) {
         out.push(<blockquote className="reader-quote" key={i}>{renderInline(q.join('\n'))}</blockquote>);
         continue;
       }
+      const picture = line.trim().match(/^!\[([^\]]*)\]\((.+)\)$/)
+      if (picture && imageUrl(picture[2])) {
+        out.push(<img key={i} loading="lazy" src={picture[2]} alt={picture[1]} />)
+        i++
+        continue
+      }
       // paragraph (collect until empty line)
       if (line.trim() === '') {
         i++; continue;
       }
       const para: string[] = [];
-      while (i < lines.length && lines[i].trim() !== '') {
+      while (i < lines.length && lines[i].trim() !== '' && (!para.length || !lines[i].trim().startsWith('!['))) {
         para.push(lines[i]); i++;
       }
       out.push(<p key={i}>{renderInline(para.join('\n'))}</p>);
@@ -182,76 +155,24 @@ export default function Reader({ url, onClose }: ReaderProps) {
     return out;
   }
 
-  return (
-    <div className="reader-root">
-      <div className="reader-header">
-        <div className="reader-header-left">
-          <button className="reader-close" onClick={onClose}>✕</button>
-          <div className="reader-title">{fm.title || 'Читалка'}</div>
-        </div>
+
+  return <div className="journal-reader" role="dialog" aria-modal="true" aria-label={game.title}>
+    <div className="journal-page">
+      <header className="journal-bar">
+        <button aria-label="Закрыть чтение" onClick={onClose}>‹</button>
+        <button aria-label="Крупный текст" aria-pressed={large} onClick={() => setLarge(!large)}>Aa</button>
+        {onEdit && <button onClick={onEdit}>✎ Править</button>}
+      </header>
+      {cover && <img className="journal-cover" src={cover} alt="" onError={e => e.currentTarget.hidden = true} />}
+      <div className="journal-heading">
+        <time>{[game.location, displayDate(game.date)].filter(Boolean).join(' · ')}</time>
+        <h1>{game.title}</h1>
+        {!!party.length && <div>Участники</div>}
       </div>
-
-      <div className="reader-body">
-
-        <div className="reader-content">
-          {loading && (
-          <div className="reader-loading">
-
-              <div className="reader-loading-noise" />
-
-              <div className="reader-loading-center">
-
-              <div className="reader-loading-rings">
-                  <div />
-                  <div />
-                  <div />
-              </div>
-
-              <div className="reader-loading-title">
-                  REWIND
-              </div>
-
-              <div
-                  key={loadingPhrase}
-                  className="reader-loading-text"
-              >
-                  {loadingPhrase}
-              </div>
-
-              <div className="reader-loading-line" />
-
-              <div className="reader-loading-subtext">
-                  Архив событий восстанавливается
-              </div>
-
-              </div>
-          </div>
-          )}
-
-          {error && <div className="reader-error">{error}</div>}
-          {!loading && !error && (
-            <article className="reader-article">
-                <div className="reader-meta-inline">
-                    {Array.isArray(fm.characters) &&
-                    fm.characters.map((char: string) => (
-                        <div
-                        key={char}
-                        className="reader-meta-badge"
-                        >
-                        {char}
-                        </div>
-                    ))}
-                    {/* {fm.date && (
-                    <div className="reader-meta-date-badge">
-                        {fm.date}
-                    </div>
-                    )} */}
-                </div>
-                {renderBody()}
-                </article>
-          )}
-        </div>
-      </div>
+      <Participants heroes={party} />
+      <article className={large ? 'journal-prose large' : 'journal-prose'}>
+        {error || (raw === undefined ? 'Загрузка…' : body && renderBody())}
+      </article>
     </div>
-  );
+  </div>
 }

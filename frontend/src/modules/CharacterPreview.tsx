@@ -1,14 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState, type CSSProperties } from "react";
+import { createPortal } from "react-dom";
 import "./uni-style.css";
 
 type AbilityMap = Record<string, number>;
 
 type CharacterData = {
-  id: string;
-  name: string;
-  class: string;
-  abilities: AbilityMap;
-  // add other fields as needed
+  abilities?: AbilityMap;
 };
 
 type AbilityInfo = {
@@ -20,7 +17,7 @@ type AbilityInfo = {
   icon: string;
 };
 
-type AbilitiesData = Record<string, AbilityInfo>;
+export type AbilitiesData = Record<string, AbilityInfo>;
 
 const RADAR_STATS = [
   "Charisma",
@@ -40,35 +37,45 @@ const StrengthStats = ["Athletics"];
 const MAX_VALUE = 75; // верхняя граница для нормализации
 const MIN_VALUE = -25;
 
-export default function CharacterPreview({ userId, charId }: { userId: string; charId: string }) {
-  const [data, setData] = useState<CharacterData | null>(null);
-  const [abilitiesData, setAbilitiesData] = useState<AbilitiesData>({});
+type PreviewProps =
+  | { userId: string; charId: string; snapshot?: never; definitions?: never }
+  | { snapshot: CharacterData; definitions: AbilitiesData; userId?: never; charId?: never };
+
+export default function CharacterPreview({ userId, charId, snapshot, definitions }: PreviewProps) {
+  const [loadedCharacter, setData] = useState<CharacterData | null>(null);
+  const [loadedAbilities, setAbilitiesData] = useState<AbilitiesData>({});
+  const data = snapshot ?? loadedCharacter;
+  const abilitiesData = definitions ?? loadedAbilities;
+  const hasDefinitions = definitions !== undefined;
+  const glowId = useId();
   const [selectedStat, setSelectedStat] = useState<string | null>(null);
   const [useRU, setUseRU] = useState<boolean>(false);
   const [showABBR, setShowABBR] = useState<boolean>(true);
   const ABBR_KEY = 'characterPreview.abbreviation_RU';
-  const API_BASE = (import.meta as any).env?.VITE_API_BASE || 'http://localhost:3111';
+  const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:3111';
 
   useEffect(() => {
     try {
       const v = localStorage.getItem(ABBR_KEY);
       if (v === 'true') setUseRU(true);
-    } catch (e) {
-      // ignore
-    }
+    } catch { /* Storage is optional. */ }
   }, []);
 
   useEffect(() => {
+    if (hasDefinitions) return;
     fetch(`${API_BASE}/characters/abilities`)
       .then(r => r.json())
-      .then(setAbilitiesData);
-  }, []);
+      .then(setAbilitiesData)
+      .catch(() => {});
+  }, [API_BASE, hasDefinitions]);
 
   useEffect(() => {
+    if (!userId || !charId) return;
     fetch(`${API_BASE}/characters/user/${userId}/${charId}`)
       .then(r => r.json())
-      .then(setData);
-  }, [userId, charId]);
+      .then(setData)
+      .catch(() => {});
+  }, [API_BASE, userId, charId]);
 
   if (!data) return null;
 
@@ -109,17 +116,14 @@ export default function CharacterPreview({ userId, charId }: { userId: string; c
   }).join(" ");
 
   return (
-    <div style={{ position: 'relative', display: "flex", alignItems: "center", gap: '2px', width: '100%', fontFamily: 'consolas' }}>
+    <div className={snapshot ? 'character-radar sheet-radar' : 'character-radar'}>
       <button
         onClick={() => {
-          try {
-            const next = !showABBR;
-            setShowABBR(next);
-            localStorage.setItem(ABBR_KEY, next ? 'true' : 'false');
-          } catch (e) {}
+          setShowABBR(previous => !previous);
         }}
-        title="Toggle abbreviation RU/EN"
-        style={{ position: 'absolute', top: 0, left: 0, zIndex: 20, padding: '2px 4px', borderRadius: 8, background: '#22222242', color: '#dddddd', border: '1px solid #4444443d' }}
+        className="radar-toggle radar-toggle-labels"
+        aria-label="Показать сокращения характеристик"
+        aria-pressed={showABBR}
       >
         {showABBR ? '⊷' : '⊶'}
       </button>
@@ -129,30 +133,30 @@ export default function CharacterPreview({ userId, charId }: { userId: string; c
             const next = !useRU;
             setUseRU(next);
             localStorage.setItem(ABBR_KEY, next ? 'true' : 'false');
-          } catch (e) {}
+          } catch { /* Storage is optional. */ }
         }}
-        title="Toggle abbreviation RU/EN"
-        style={{ position: 'absolute', top: 0, right: 0, zIndex: 20, padding: '2px 4px', borderRadius: 8, background: '#22222242', color: '#dddddd', border: '1px solid #4444443d' }}
+        className="radar-toggle radar-toggle-language"
+        aria-label="Русские сокращения"
+        aria-pressed={useRU}
       >
         {useRU ? '🇷🇺' : '🇬🇧'}
       </button>
-      <div className="abilities-text" style={{ flex: '1 1 20%', display: 'flex', flexDirection: 'column', alignItems: 'flex-end', fontSize: showABBR ? '12px' : '18px', whiteSpace: "nowrap" }}>
+      <div className="radar-side radar-side-left">
         {/* Left: Intelligence skills */}
         {IntelligenceStats.map(stat => {
           const ab = abilitiesData[stat];
           const value = abilities[stat] ?? 0;
           const mod = Math.floor((value / 10));
           const getAbbr = (a?: AbilityInfo) => a ? (useRU ? (a.abbreviation_RU || a.abbreviation) : (a.abbreviation || a.abbreviation_RU)) : '';
-          return <div key={stat} style={{ color: ab?.color, cursor: 'pointer', borderRadius: '40px', padding: '4px 4px 4px 8px' }} onClick={() => setSelectedStat(stat)}>{mod} {showABBR ? getAbbr(ab) : ''} {ab?.icon}</div>;
+          return <button key={stat} type="button" aria-label={ab?.name || stat} style={{ '--radar-label': ab?.color } as CSSProperties} onClick={() => setSelectedStat(stat)}>{mod} {showABBR ? getAbbr(ab) : ''} {ab?.icon}</button>;
         })}
       </div>
       
-      <div>
-        {/* убрали - flex: '1 1 50%',*/}
-      <svg width={size} height={size} style={{  background: 'transparent', overflow: 'visible' }}> 
+      <div className="radar-plot">
+      <svg viewBox={`0 0 ${size} ${size}`} width={size} height={size} aria-label="Радар характеристик">
         {/* Сияние */}
         <defs>
-          <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
+          <filter id={glowId} x="-20%" y="-20%" width="140%" height="140%">
             <feGaussianBlur stdDeviation="3" result="blur" />
             <feComposite in="SourceGraphic" in2="blur" operator="over" />
           </filter>
@@ -168,7 +172,7 @@ export default function CharacterPreview({ userId, charId }: { userId: string; c
               return `${x},${y}`;
             }).join(" ")}
             fill="none"
-            stroke="rgba(139, 115, 85, 0.2)"
+            stroke={snapshot ? "#396051" : "rgba(139, 115, 85, 0.2)"}
             strokeWidth="1"
           />
         ))}
@@ -186,7 +190,7 @@ export default function CharacterPreview({ userId, charId }: { userId: string; c
               y1={center}
               x2={x}
               y2={y}
-              stroke="rgba(139, 115, 85, 0.3)"
+              stroke={snapshot ? "#517d6c" : "rgba(139, 115, 85, 0.3)"}
               strokeDasharray="2,2"
             />
           );
@@ -195,16 +199,16 @@ export default function CharacterPreview({ userId, charId }: { userId: string; c
         {/* Значения */}
         <polygon
           points={pointsZero}
-          fill="rgba(139, 115, 85, 0.3)"
-          stroke="rgba(139, 115, 85, 0.3)"
+          fill={snapshot ? "#306b5040" : "rgba(139, 115, 85, 0.3)"}
+          stroke={snapshot ? "#517d6c" : "rgba(139, 115, 85, 0.3)"}
           strokeWidth="1"
         />
         <polygon
           points={points}
-          fill="rgba(255, 215, 0, 0.15)"
-          stroke="#ffd700"
+          fill={snapshot ? "#dfb76b42" : "rgba(255, 215, 0, 0.15)"}
+          stroke={snapshot ? "#ebc476" : "#ffd700"}
           strokeWidth="2"
-          filter="url(#glow)" /* Применяем свечение */
+          filter={`url(#${glowId})`}
         />
 
 
@@ -222,7 +226,15 @@ export default function CharacterPreview({ userId, charId }: { userId: string; c
 
           if (ab) {
             return (
-              <g key={stat} onClick={() => setSelectedStat(stat)} style={{ cursor: 'pointer'}}>
+              <g key={stat} role="button" tabIndex={0} aria-label={ab.name}
+                onClick={() => setSelectedStat(stat)}
+                onKeyDown={event => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    setSelectedStat(stat);
+                  }
+                }}
+                style={{ cursor: 'pointer' }}>
                 {/* Невидимый круг для легкого попадания пальцем */}
                 <circle cx={x} cy={y} r="25" fill="transparent" /> 
                 <text 
@@ -273,7 +285,7 @@ export default function CharacterPreview({ userId, charId }: { userId: string; c
       </svg>
       </div>
 
-      {selectedStat && (
+      {selectedStat && createPortal(
         <div style={{ 
           position: 'fixed', 
           top: 0, 
@@ -284,24 +296,24 @@ export default function CharacterPreview({ userId, charId }: { userId: string; c
           display: 'flex', 
           alignItems: 'center', 
           justifyContent: 'center', 
-          zIndex: 1000 
+          zIndex: 1500
           }} 
           onClick={() => setSelectedStat(null)}>
-          <div className="info-modal" onClick={e => e.stopPropagation()}>
+          <div className={snapshot ? 'info-modal sheet-radar-dialog' : 'info-modal'} role="dialog" aria-modal="true" aria-label={abilitiesData[selectedStat]?.name || selectedStat} onClick={e => e.stopPropagation()}>
             <h3>{abilitiesData[selectedStat]?.icon} {abilitiesData[selectedStat]?.name}</h3>
             <p>{abilitiesData[selectedStat]?.description}</p>
             <button onClick={() => setSelectedStat(null)} className="btn-gold-ok">ОК</button>
           </div>
-        </div>
+        </div>, document.body
       )}
 
-      <div style={{ flex: '1 1 20%', display: 'flex', flexDirection: 'column', alignItems: 'flex-start', fontSize: showABBR ? '12px' : '18px', whiteSpace: "nowrap" }}>
+      <div className="radar-side radar-side-right">
         {/* Right: other skills */}
         {[...StrengthStats, ...DexterityStats, ...PerceptionStats].map(stat => {
           const ab = abilitiesData[stat];
           const value = abilities[stat] ?? 0;
           const mod = Math.floor((value / 10));
-          return <div key={stat} className="abilities-text" style={{ color: ab?.color, cursor: 'pointer', borderRadius: '40px', padding: '4px 8px 4px 4px' }} onClick={() => setSelectedStat(stat)}>{ab?.icon} {showABBR ? (ab ? (useRU ? (ab.abbreviation_RU || ab.abbreviation) : (ab.abbreviation || ab.abbreviation_RU)) : '') : ''} {mod}</div>;
+          return <button key={stat} type="button" aria-label={ab?.name || stat} style={{ '--radar-label': ab?.color } as CSSProperties} onClick={() => setSelectedStat(stat)}>{ab?.icon} {showABBR ? (ab ? (useRU ? (ab.abbreviation_RU || ab.abbreviation) : (ab.abbreviation || ab.abbreviation_RU)) : '') : ''} {mod}</button>;
         })}
       </div>
     </div>

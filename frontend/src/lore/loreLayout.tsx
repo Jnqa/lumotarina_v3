@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import LoreWiki from './loreWiki';
 import EReader from './eReader';
 import LoreEditor from './LoreEditor';
@@ -19,7 +20,24 @@ interface LoreLayoutProps {
 }
 
 export default function LoreLayout({ initialBookId }: LoreLayoutProps) {
-  const [activeTab, setActiveTab] = useState<'world' | 'wiki' | 'stories' | 'editor' | 'wiki-editor'>(initialBookId ? 'stories' : 'world');
+  const [search, setSearch] = useSearchParams();
+  const [tab, setTab] = useState<'world' | 'wiki' | 'stories' | 'editor' | 'wiki-editor'>(initialBookId ? 'stories' : 'world');
+  const wikiType = search.get('wikiType');
+  const wikiFile = search.get('wikiPage');
+  const showWiki = search.get('tab') === 'wiki' || !!(wikiType && wikiFile);
+  const activeTab = showWiki && tab !== 'wiki-editor' ? 'wiki' : tab;
+  function setActiveTab(next: typeof tab) {
+    setTab(next);
+    if (showWiki && next !== 'wiki' && next !== 'wiki-editor') {
+      setSearch(current => {
+        const params = new URLSearchParams(current);
+        params.delete('tab');
+        params.delete('wikiType');
+        params.delete('wikiPage');
+        return params;
+      }, { replace: true });
+    }
+  }
   const [theme, setTheme] = useState<Theme>('dark');
   const [bookOpen, setBookOpen] = useState(!!initialBookId);
   const [editorAllowed, setEditorAllowed] = useState(false);
@@ -88,7 +106,9 @@ export default function LoreLayout({ initialBookId }: LoreLayoutProps) {
 
       <div className="lore-layout__content">
         {activeTab === 'world' && <Chronicle />}
-        {activeTab === 'wiki' && <LoreWiki canEdit={editorAllowed} onEdit={page => { setWikiPage(page); setActiveTab('wiki-editor'); }} />}
+        {activeTab === 'wiki' && <LoreWiki key={`${wikiType ?? ''}/${wikiFile ?? ''}`}
+          requested={wikiType && wikiFile ? { type: wikiType, fileName: wikiFile } : null}
+          canEdit={editorAllowed} onEdit={page => { setWikiPage(page); setActiveTab('wiki-editor'); }} />}
         {activeTab === 'stories' && (
           <EReader theme={theme} onBookOpen={setBookOpen} onThemeToggle={toggleTheme} initialBookId={initialBookId} />
         )}

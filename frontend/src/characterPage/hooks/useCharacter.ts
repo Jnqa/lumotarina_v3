@@ -1,9 +1,10 @@
 import { writeCharacter } from '../../utils/characterWrite'
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState, useCallback, useRef } from 'react'
 
 type StatType = { name: string; value: number }
 export type QuestStatus = 'active' | 'completed' | 'frozen' | 'forgotten' | 'available'
 type QuestType = { id: string; type: 'team' | 'private'; title: string; description: string; status: QuestStatus | boolean }
+export type InventoryEntry = { id: string; name: string; qty?: number; description?: string }
 export type CharacterType = {
   _revision?: string
   id?: string
@@ -15,7 +16,7 @@ export type CharacterType = {
   stats?: StatType[]
   classInfo?: string
   backstory?: string
-  inventory?: Array<{ id: string; name: string; qty?: number }>
+  inventory?: Array<InventoryEntry | string>
   abilities?: Record<string, number>
   abilityPoints?: number
   class?: string
@@ -25,58 +26,77 @@ export type CharacterType = {
   hpMax?: number
   story?: string
   skillpoints?: number
+  skills?: Partial<Record<string, Array<{ name: string }>>>
+  selectedElement?: string
+  element?: string
   totalMaxHP?: number
   quests?: QuestType[]
 }
 
-function getApiBase() {
-  try {
-    // @ts-ignore
-    if (typeof window !== 'undefined' && (window as any).__RUNTIME__ && (window as any).__RUNTIME__.VITE_API_BASE) {
-      // @ts-ignore
-      return (window as any).__RUNTIME__.VITE_API_BASE
-    }
-  } catch (e) {}
-  return (import.meta as any).env?.VITE_API_BASE || 'http://localhost:3111'
+export function getCharacterApiBase() {
+  const runtime = (window as Window & { __RUNTIME__?: { VITE_API_BASE?: string } }).__RUNTIME__
+  return runtime?.VITE_API_BASE || import.meta.env.VITE_API_BASE || 'http://localhost:3111'
 }
 
-export default function useCharacter(userId?: string, charId?: string) {
+export default function useCharacter(userId: string, charId: string) {
   const [character, setCharacter] = useState<CharacterType | null>(null)
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const read = useRef<AbortController | null>(null)
+  const writing = useRef(false)
+  const url = `${getCharacterApiBase()}/characters/user/${encodeURIComponent(userId)}/${encodeURIComponent(charId)}`
 
-  const API_BASE = getApiBase()
-
-  const fetchCharacter = useCallback(async () => {
-    if (!userId || !charId) return
+  const refresh = useCallback(async () => {
+    if (writing.current) return
+    read.current?.abort()
+    const request = new AbortController()
+    read.current = request
     setLoading(true)
     setError(null)
     try {
-      const res = await fetch(`${API_BASE}/characters/user/${userId}/${charId}`)
-      if (!res.ok) throw new Error('network')
-      const data = await res.json()
-      setCharacter(data)
-    } catch (e) {
-      setError('Не удалось загрузить персонажа')
+      const res = await fetch(url, { signal: request.signal })
+      if (!res.ok) throw new Error('Не удалось загрузить персонажа')
+      const data: CharacterType = await res.json()
+      if (!request.signal.aborted) setCharacter(data)
+    } catch {
+      if (!request.signal.aborted) setError('Не удалось загрузить персонажа')
     } finally {
-      setLoading(false)
+      if (read.current === request && !request.signal.aborted) {
+        read.current = null
+        setLoading(false)
+      }
     }
-  }, [userId, charId, API_BASE])
+  }, [url])
 
-  useEffect(() => { fetchCharacter() }, [fetchCharacter])
+  useEffect(() => {
+    void refresh()
+    return () => read.current?.abort()
+  }, [refresh])
 
-  const save = useCallback(async (patch: Partial<CharacterType>) => {
-    if (!userId || !charId) throw new Error('missing ids')
-    const res = await writeCharacter(`${API_BASE}/characters/user/${userId}/${charId}`, 'PUT', character?._revision, patch)
-    if (!res.ok) {
-      const text = await res.text().catch(() => '')
-      throw new Error(text || 'save failed')
+  const save = useCallback(async (patch: Partial<CharacterType>, snapshot: Pick<CharacterType, '_revision'>, method: 'PUT' | 'POST' = 'PUT') => {
+    if (writing.current) throw new Error('Дождитесь окончания сохранения')
+    writing.current = true
+    read.current?.abort()
+    read.current = null
+    setLoading(false)
+    setSaving(true)
+    try {
+      const res = await writeCharacter(method === 'POST' ? `${url}/note` : url, method, snapshot._revision, patch)
+      if (!res.ok) throw new Error(await res.text() || 'Ошибка сохранения')
+      const { _revision } = await res.json()
+      setCharacter(previous => {
+        if (!previous) return previous
+        const next = { ...previous, ...patch, _revision }
+        // The character response derives max HP from the raw Constitution score.
+        next.totalMaxHP = (next.hpMax || 0) + (next.abilities?.Constitution || 0)
+        return next
+      })
+    } finally {
+      writing.current = false
+      setSaving(false)
     }
-    const data = await res.json()
-    // Ensure the UI stays in sync even if the server response doesn't include the full character payload
-    setCharacter(prev => ({ ...(prev || {}), ...patch, _revision: data._revision }))
-    return data
-  }, [userId, charId, API_BASE, character?._revision])
+  }, [url])
 
-  return { url: `${API_BASE}/characters/user/${userId}/${charId}`, character, loading, error, refresh: fetchCharacter, save, setCharacter }
+  return { url, character, loading, saving, error, refresh, save }
 }

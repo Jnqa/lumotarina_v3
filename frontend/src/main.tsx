@@ -1,4 +1,3 @@
-import LoreMap from './LoreMap';
 import Lore from './Lore';
 import CharacterCreatingClass from './characterCreate/components/CharacterCreationClass';
 import AdminPanel from './AdminPanel';
@@ -20,13 +19,10 @@ import CharacterCreationClass from './characterCreate/components/CharacterCreati
 import { Gallery } from './modules/Gallery';
 import Rewind from './rewind/Rewind';
 import MainLayout from './characterPage/layouts/MainLayout.tsx';
-import CharacterPage from './characterPage/character/CharacterPage.tsx';
 import CharacterPageEdit from './characterPage/character/CharacterPageEdit.tsx';
-import NotesPage from './characterPage/notes/NotesPage.tsx';
-import AbilitiesPage from './characterPage/abilities/AbilitiesPage.tsx';
-import PowersPage from './characterPage/powers/PowersPage.tsx';
-import InventoryPage from './characterPage/inventory/InventoryPage.tsx';
 import CharacterCreate from './characterCreate/CharacterCreation.tsx';
+
+const LoreMap = React.lazy(() => import('./LoreMap'));
 
 const ClassPreviewPage = () => {
   const { classId } = useParams<{ classId: string }>();
@@ -66,7 +62,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
         <Route path="/dm" element={<DM />} />
         <Route path="/lore" element={<Lore />} />
         <Route path="/lore/books/:bookId" element={<Lore />} />
-        <Route path="/lore/map" element={<LoreMap />} />
+        <Route path="/lore/map" element={<React.Suspense fallback={<p role="status">Загрузка атласа…</p>}><LoreMap /></React.Suspense>} />
         <Route path="/character/create" element={<CharacterCreatePage />} />
         <Route path="/character/create/class" element={<CharacterCreationClassPage />} />
         <Route path="/character/class" element={<CharacterCreatingClass />} />
@@ -75,14 +71,14 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
         <Route path="/class/preview-skills/:className" element={<ClassPreviewSkillsPage />} />
         <Route path="/gallery" element={<Gallery />} />
         <Route path="/app/:userId/:charId" element={<MainLayout />}>
-          <Route index element={<CharacterPage />} />           {/* default */}
-          <Route path="character" element={<CharacterPage />} />
+          <Route index />
+          <Route path="character" />
           <Route path="character/edit" element={<CharacterPageEdit />} />
           <Route path="edit" element={<CharacterPageEdit />} />
-          <Route path="inventory" element={<InventoryPage />} />
-          <Route path="powers" element={<PowersPage />} />
-          <Route path="abilities" element={<AbilitiesPage />} />
-          <Route path="notes" element={<NotesPage />} />
+          <Route path="inventory" />
+          <Route path="powers" />
+          <Route path="abilities" />
+          <Route path="notes" />
         </Route>
       </Routes>
     </BrowserRouter>

@@ -99,3 +99,58 @@
   /* Эффект "объемной чеканки" */
   filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.9));
 }
+
+/* Interactive labels stay outside the chart so the plot can scale with the card. */
+.character-radar {
+  width: 100%;
+  box-sizing: border-box;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(128px, 190px) minmax(0, 1fr);
+  align-items: center;
+  font-family: system-ui, sans-serif;
+}
+
+.sheet-radar {
+  padding: 12px 4px 6px;
+  background: radial-gradient(ellipse at center, #11322a, var(--sheet-panel) 75%);
+  border-radius: 0 0 14px 14px;
+}
+
+.radar-plot { min-width: 0; }
+.radar-plot svg { display: block; width: 100%; height: auto; overflow: visible; }
+.radar-side { display: grid; grid-auto-rows: minmax(24px, auto); position: relative; }
+.radar-side-left { justify-items: end; }
+.radar-side-right { justify-items: start; }
+
+.character-radar button {
+  padding: 0 2px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: 700 12px/1.2 system-ui, sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.character-radar .radar-side button { color: var(--radar-label, inherit); }
+.sheet-radar .radar-side button {
+  color: color-mix(in srgb, var(--radar-label, #f1e7d4) 80%, #fff4da);
+}
+
+.character-radar .radar-toggle {
+  position: absolute;
+  z-index: 1;
+  top: 5px;
+  min-height: 29px;
+  min-width: 31px;
+  border: 1px solid #608b7560;
+  border-radius: 6px;
+  background: #091916db;
+  color: #eee4d2;
+}
+
+.radar-toggle-labels { left: 5px; }
+.radar-toggle-language { right: 5px; }
+.info-modal.sheet-radar-dialog { background: #0b241f; border-color: #345a4d; color: #f1e7d4; width: min(82vw, 330px); padding: 18px; }
+.sheet-radar-dialog .btn-gold-ok { background: #214d3d; border-color: #345a4d; }

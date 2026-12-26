@@ -39,3 +39,18 @@
 .rewind-editor__access input, .rewind-editor__character input { width: auto; }
 .rewind-editor__apply-people { display: block; width: calc(100% - 24px); margin: 0 12px 12px; background: rgba(210,170,80,.18) !important; border-color: rgba(210,170,80,.5) !important; color: #f0d58b !important; }
 @media (max-width: 700px) { .rewind-editor { padding: 12px; } .rewind-editor__layout { grid-template-columns: 1fr; min-height: 0; } .rewind-editor__list { max-height: 220px; border-right: 0; border-bottom: 1px solid rgba(210,170,80,.16); } .rewind-editor__main { padding: 16px; } .rewind-editor__fields { grid-template-columns: 1fr; } .rewind-editor__actions { align-items: stretch; flex-direction: column; } .rewind-editor__content { min-height: 42vh !important; } }
+
+
+.rewind-editor__cover { width:100%; max-width:560px; max-height:280px; object-fit:cover; }
+.rewind-editor__main { grid-template-columns:minmax(0,1fr); }
+.rewind-editor__main input { min-width:0; max-width:100%; }
+.rewind-editor__main input[type="file"] { width:100%; }
+.rewind-editor small { color:#ceb68d; }
+.rewind-editor button:disabled { opacity:.55; }
+.rewind-editor__actions { position:sticky; bottom:0; padding:8px; background:#10131c; }
+@media(max-width:700px) {
+  .rewind-editor__list { display:flex; gap:6px; overflow-x:auto; }
+  .rewind-editor__list button { width:auto; flex-shrink:0; margin:0!important; }
+  .rewind-editor__main input,.rewind-editor textarea { font-size:16px; }
+  .rewind-editor__header h1 { font-size:20px; }
+}

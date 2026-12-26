@@ -1,16 +1,7 @@
-import { useState, useEffect } from 'react';
-import './AdminPanel.css';
-
-const BACKEND_URL = (() => {
-  try {
-    // @ts-ignore
-    if (typeof window !== 'undefined' && (window as any).__RUNTIME__ && (window as any).__RUNTIME__.VITE_API_BASE) {
-      // @ts-ignore
-      return (window as any).__RUNTIME__.VITE_API_BASE;
-    }
-  } catch (e) {}
-  return (import.meta as any).env?.VITE_API_BASE || 'http://localhost:3111';
-})();
+import { useEffect, useState } from 'react';
+import { adminApiBase } from './api';
+import AdminDialog from './AdminDialog';
+import MagicLinkDialog from './MagicLinkDialog';
 
 interface User {
   tg_id: string;
@@ -20,216 +11,167 @@ interface User {
   username?: string;
 }
 
-interface UsersProps {
-  password: string;
-}
-
-export default function Users({ password }: UsersProps) {
+export default function Users({ password }: { password: string }) {
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [magicLinks, setMagicLinks] = useState<{ [key: string]: string }>({});
+  const [magicLinks, setMagicLinks] = useState<Record<string, string>>({});
   const [generatingLink, setGeneratingLink] = useState<string | null>(null);
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
-  const [selectedMagicLink, setSelectedMagicLink] = useState<string | null>(null);
-  const [magicLinkUser, setMagicLinkUser] = useState<User | null>(null);
+  const [selectedLink, setSelectedLink] = useState<{
+    url: string;
+    user: User;
+    trigger: HTMLButtonElement;
+  } | null>(null);
 
   useEffect(() => {
-    fetchUsers();
+    const request = new AbortController();
+    async function fetchUsers() {
+      setLoading(true);
+      setError('');
+      try {
+        const res = await fetch(
+          `${adminApiBase}/admin/users?password=${encodeURIComponent(password)}`,
+          { signal: request.signal },
+        );
+        const data = await res.json();
+        if (request.signal.aborted) return;
+        if (data.success) {
+          setUsers(data.users);
+        } else {
+          setError(data.error || 'Не удалось загрузить пользователей');
+        }
+      } catch {
+        if (!request.signal.aborted) setError('Ошибка соединения');
+      } finally {
+        if (!request.signal.aborted) setLoading(false);
+      }
+    }
+
+    void fetchUsers();
+    return () => request.abort();
   }, [password]);
 
-  const fetchUsers = async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const res = await fetch(`${BACKEND_URL}/admin/users?password=${encodeURIComponent(password)}`);
-      const data = await res.json();
-      if (data.success) {
-        setUsers(data.users);
-      } else {
-        setError(data.error || 'Failed to fetch users');
-      }
-    } catch (e) {
-      setError('Connection error');
-    } finally {
-      setLoading(false);
+  const openMagicLink = async (user: User, trigger: HTMLButtonElement) => {
+    const tg_id = user.tg_id;
+    const existingLink = magicLinks[tg_id];
+    if (existingLink) {
+      setSelectedLink({ url: existingLink, user, trigger });
+      return;
     }
-  };
 
-  const generateMagicLink = async (tg_id: string, user?: User) => {
     setGeneratingLink(tg_id);
     try {
-      const res = await fetch(`${BACKEND_URL}/admin/generate-magic-link`, {
+      const res = await fetch(`${adminApiBase}/admin/generate-magic-link`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ tg_id, password })
+        body: JSON.stringify({ tg_id, password }),
       });
       const data = await res.json();
       if (data.success) {
-        const frontendUrl = window.location.origin;
-        const magicLink = `${frontendUrl}/auth/magic-link?token=${data.token}`;
-        setMagicLinks(prev => ({ ...prev, [tg_id]: magicLink }));
-        setSelectedMagicLink(magicLink);
-        setMagicLinkUser(user || users.find((item) => item.tg_id === tg_id) || null);
+        const url = `${window.location.origin}/auth/magic-link?token=${data.token}`;
+        setMagicLinks(prev => ({ ...prev, [tg_id]: url }));
+        setSelectedLink({ url, user, trigger });
       } else {
-        alert('Error: ' + (data.error || 'Unknown error'));
+        alert(data.error || 'Не удалось создать MagicLink');
       }
-    } catch (e) {
-      alert('Connection error');
+    } catch {
+      alert('Ошибка соединения');
     } finally {
       setGeneratingLink(null);
     }
   };
 
-  const openMagicLinkModal = async (user: User) => {
-    const existingLink = magicLinks[user.tg_id];
-    if (existingLink) {
-      setSelectedMagicLink(existingLink);
-      setMagicLinkUser(user);
-      return;
-    }
-
-    await generateMagicLink(user.tg_id, user);
-  };
-
-  if (loading) return <div style={{ color: '#a0a0a0' }}>Loading users...</div>;
-  if (error) return <div className="error">{error}</div>;
-
   return (
-    <div className="users-tab">
-      <h2>User Management</h2>
-      {users.length === 0 ? (
-        <p>No users found.</p>
+    <section aria-labelledby="admin-users-title">
+      <h2 id="admin-users-title">Пользователи</h2>
+      {loading ? (
+        <p className="admin-muted" role="status">Загрузка пользователей…</p>
+      ) : error ? (
+        <p className="admin-error" role="alert">{error}</p>
+      ) : users.length === 0 ? (
+        <p className="admin-muted">Пользователи не найдены.</p>
       ) : (
-        <table className="users-table">
-          <tbody>
-            {users.map(user => (
-              <tr key={user.tg_id}>
-                <td className="td-avatar">
-                  {user.profilePicture ? (
+        <ul className="admin-user-list" role="list">
+          {users.map(user => {
+            const name = user.displayName || 'Без имени';
+            return (
+              <li className="admin-user-row" key={user.tg_id}>
+                {user.profilePicture ? (
+                  <button
+                    className="admin-avatar-button"
+                    type="button"
+                    onClick={() => setSelectedUser(user)}
+                    aria-label={`Данные пользователя ${name}`}
+                    aria-haspopup="dialog"
+                  >
                     <img
+                      className="admin-avatar"
                       src={user.profilePicture}
-                      alt="avatar"
-                      className="user-avatar"
-                      style={{ width: '32px', height: '32px', borderRadius: '10px' }}
-                      onError={(e) => {
-                        (e.target as HTMLImageElement).src = '/profile_picture.jpg';
+                      alt=""
+                      onError={event => {
+                        if (event.currentTarget.getAttribute('src') !== '/profile_picture.jpg') {
+                          event.currentTarget.src = '/profile_picture.jpg';
+                        }
                       }}
-                      onClick={() => setSelectedUser(user)}
                     />
-                  ) : (
-                    <div className="user-avatar-placeholder">—</div>
+                  </button>
+                ) : (
+                  <span className="admin-avatar admin-avatar-placeholder" aria-hidden="true">—</span>
+                )}
+                <span className="admin-user-name">
+                  {user.color && (
+                    <span className="admin-color-swatch" style={{ backgroundColor: user.color }} aria-hidden="true" />
                   )}
-                </td>
-                <td
-                  className="td-displayname"
-                  style={{ color: user.color || '#e0e0e0' }}
+                  {name}
+                </span>
+                <button
+                  className="admin-button admin-magic-button"
+                  type="button"
+                  onClick={event => void openMagicLink(user, event.currentTarget)}
+                  disabled={generatingLink === user.tg_id}
+                  aria-label={`MagicLink для ${name}`}
+                  aria-haspopup="dialog"
+                  aria-busy={generatingLink === user.tg_id}
                 >
-                  {user.displayName || 'No name'}
-                </td>
-                <td className="td-magiclink">
-                  <button
-                    className="magiclink-btn"
-                    onClick={() => openMagicLinkModal(user)}
-                    disabled={generatingLink === user.tg_id}
-                  >
-                    {generatingLink === user.tg_id ? '...' : 'MagicLink'}
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+                  {generatingLink === user.tg_id ? 'Загрузка…' : 'MagicLink'}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
       )}
 
-      {/* User Info Modal */}
       {selectedUser && (
-        <div className="modal-overlay" onClick={() => setSelectedUser(null)}>
-          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <h3>User Information</h3>
-              <button className="modal-close" onClick={() => setSelectedUser(null)}>✕</button>
-            </div>
-            <div className="modal-body">
-              <div className="info-row">
-                <span className="info-label">Telegram ID:</span>
-                <span className="info-value">{selectedUser.tg_id}</span>
-              </div>
-              <div className="info-row">
-                <span className="info-label">Display Name:</span>
-                <span className="info-value" style={{ color: selectedUser.color || '#e0e0e0' }}>
-                  {selectedUser.displayName || '—'}
-                </span>
-              </div>
-              <div className="info-row">
-                <span className="info-label">Username:</span>
-                <span className="info-value">{selectedUser.username || '—'}</span>
-              </div>
-              <div className="info-row">
-                <span className="info-label">Color:</span>
-                <span className="info-value" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  {selectedUser.color && (
-                    <div style={{
-                      width: '20px',
-                      height: '20px',
-                      background: selectedUser.color,
-                      borderRadius: '4px',
-                      border: '1px solid #3a4255'
-                    }} />
-                  )}
-                  {selectedUser.color || '—'}
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Magic Link Modal */}
-      {selectedMagicLink && (
-        <div className="modal-overlay" onClick={() => setSelectedMagicLink(null)}>
-          <div className="modal-content magiclink-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <h3>Magic Link</h3>
-              <button className="modal-close" onClick={() => setSelectedMagicLink(null)}>✕</button>
-            </div>
-            <div className="modal-body">
-              <div className="magiclink-qr-wrap">
-                <img
-                  className="magiclink-qr"
-                  src={`https://api.qrserver.com/v1/create-qr-code/?size=260x260&data=${encodeURIComponent(selectedMagicLink)}&color=16e0d0&bgcolor=08544e&margin=10&format=jpg&qzone=1`}
-                  alt="Magic Link QR code"
-                />
-              </div>
-              <div className="magiclink-copy-panel">
-                <label className="magiclink-label">Scan QR or copy the link below</label>
-                <div className="magiclink-url-row">
-                  <input
-                    type="text"
-                    readOnly
-                    value={selectedMagicLink}
-                    className="magiclink-url"
-                  />
-                  <button
-                    className="copy-btn"
-                    onClick={() => {
-                      navigator.clipboard.writeText(selectedMagicLink);
-                      alert('Copied to clipboard!');
-                    }}
-                  >
-                    Copy
-                  </button>
-                </div>
-              </div>
-              {magicLinkUser && (
-                <div className="magiclink-note">
-                  Link for: <strong>{magicLinkUser.displayName || magicLinkUser.tg_id}</strong>
-                </div>
+        <AdminDialog title="Данные пользователя" onClose={() => setSelectedUser(null)}>
+          <dl className="admin-user-details">
+            <dt>Telegram ID</dt>
+            <dd>{selectedUser.tg_id}</dd>
+            <dt>Имя</dt>
+            <dd>{selectedUser.displayName || '—'}</dd>
+            <dt>Имя пользователя</dt>
+            <dd>{selectedUser.username || '—'}</dd>
+            <dt>Цвет</dt>
+            <dd className="admin-color-value">
+              {selectedUser.color && (
+                <span className="admin-color-swatch" style={{ backgroundColor: selectedUser.color }} aria-hidden="true" />
               )}
-            </div>
-          </div>
-        </div>
+              {selectedUser.color || '—'}
+            </dd>
+          </dl>
+        </AdminDialog>
       )}
-    </div>
+      {selectedLink && (
+        <MagicLinkDialog
+          key={selectedLink.url}
+          url={selectedLink.url}
+          userName={selectedLink.user.displayName || selectedLink.user.tg_id}
+          onClose={() => {
+            setSelectedLink(null);
+            requestAnimationFrame(() => selectedLink.trigger.focus());
+          }}
+        />
+      )}
+    </section>
   );
 }

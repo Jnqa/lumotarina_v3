@@ -1,15 +1,5 @@
-import { useState } from 'react';
-
-const BACKEND_URL = (() => {
-  try {
-    // @ts-ignore
-    if (typeof window !== 'undefined' && (window as any).__RUNTIME__ && (window as any).__RUNTIME__.VITE_API_BASE) {
-      // @ts-ignore
-      return (window as any).__RUNTIME__.VITE_API_BASE;
-    }
-  } catch (e) {}
-  return (import.meta as any).env?.VITE_API_BASE || 'http://localhost:3111';
-})();
+import { useState, type FormEvent } from 'react';
+import { adminApiBase } from './api';
 
 interface UserCreationProps {
   password: string;
@@ -27,14 +17,15 @@ export default function UserCreation({ password }: UserCreationProps) {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
-  const handleChange = (field: string, value: any) => {
+  const handleChange = (field: keyof typeof formData, value: string) => {
     setFormData(prev => ({
       ...prev,
       [field]: value
     }));
   };
 
-  const handleCreate = async () => {
+  const handleCreate = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
     if (!formData.telegramId || !formData.displayName) {
       setError('Заполните все обязательные поля');
       return;
@@ -57,7 +48,7 @@ export default function UserCreation({ password }: UserCreationProps) {
         username: formData.telegramId,
       };
 
-      const res = await fetch(`${BACKEND_URL}/admin/create-user`, {
+      const res = await fetch(`${adminApiBase}/admin/create-user`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -80,7 +71,7 @@ export default function UserCreation({ password }: UserCreationProps) {
       } else {
         setError(data.error || 'Ошибка создания пользователя');
       }
-    } catch (e) {
+    } catch {
       setError('Ошибка соединения');
     } finally {
       setLoading(false);
@@ -88,55 +79,61 @@ export default function UserCreation({ password }: UserCreationProps) {
   };
 
   return (
-    <div className="user-creation-tab">
+    <form className="admin-create-form" onSubmit={handleCreate}>
       <h2>Создание пользователя</h2>
       
-      <div className="form-group">
-        <label>Telegram ID (по умолчанию 1000)</label>
+      <div className="admin-field">
+        <label htmlFor="admin-create-id">Telegram ID</label>
         <input
+          id="admin-create-id"
           type="text"
+          inputMode="numeric"
+          aria-required="true"
           value={formData.telegramId}
           onChange={(e) => handleChange('telegramId', e.target.value)}
-          placeholder="1000"
         />
       </div>
 
-      <div className="form-group">
-        <label>Имя *</label>
+      <div className="admin-field">
+        <label htmlFor="admin-create-name">Имя</label>
         <input
+          id="admin-create-name"
           type="text"
+          aria-required="true"
           value={formData.displayName}
           onChange={(e) => handleChange('displayName', e.target.value)}
-          placeholder="Введите имя"
         />
       </div>
 
-      <div className="form-group">
-        <label>Цвет</label>
-        <div className="color-input">
+      <div className="admin-field">
+        <label htmlFor="admin-create-color">Цвет</label>
+        <div className="admin-color-value">
           <input
+            id="admin-create-color"
             type="color"
             value={formData.color}
             onChange={(e) => handleChange('color', e.target.value)}
           />
-          <span className="color-value">{formData.color}</span>
+          <span>{formData.color}</span>
         </div>
       </div>
 
-      <div className="form-group">
-        <label>Пол</label>
+      <div className="admin-field">
+        <label htmlFor="admin-create-sex">Пол</label>
         <select
+          id="admin-create-sex"
           value={formData.sex}
           onChange={(e) => handleChange('sex', e.target.value)}
         >
-          <option value="Female">Female</option>
-          <option value="Male">Male</option>
+          <option value="Female">Женский</option>
+          <option value="Male">Мужской</option>
         </select>
       </div>
 
-      <div className="form-group">
-        <label>Аватар</label>
+      <div className="admin-field">
+        <label htmlFor="admin-create-avatar">Аватар</label>
         <select
+          id="admin-create-avatar"
           value={formData.profilePictureIndex}
           onChange={(e) => handleChange('profilePictureIndex', e.target.value)}
         >
@@ -149,16 +146,16 @@ export default function UserCreation({ password }: UserCreationProps) {
         </select>
       </div>
 
-      {error && <div className="form-error">{error}</div>}
-      {message && <div className="form-success">{message}</div>}
+      {error && <p className="admin-error" role="alert">{error}</p>}
+      {message && <p className="admin-success" role="status">{message}</p>}
 
       <button
-        className="create-btn"
-        onClick={handleCreate}
+        className="admin-button admin-primary"
+        type="submit"
         disabled={loading}
       >
-        {loading ? 'Создание...' : '✓ Создать'}
+        {loading ? 'Создание…' : 'Создать пользователя'}
       </button>
-    </div>
+    </form>
   );
 }

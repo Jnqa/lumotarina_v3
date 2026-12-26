@@ -31,6 +31,8 @@ const storyRouter = require('./routes/characterStory');
 const s3LoreRouter = require('./routes/s3Lore');
 const loreEditorRouter = require('./routes/loreEditor');
 const rewindEditorRouter = require('./routes/rewindEditor');
+const { createAtlasRouter } = require('./routes/atlas');
+const { isMaster } = require('./masterRole');
 
 // CORS setup (must be before routes)
 const allowedOrigins = process.env.CORS_ORIGIN 
@@ -67,6 +69,10 @@ app.use('/story', storyRouter);
 app.use('/get-lore', s3LoreRouter);
 app.use('/lore-editor', loreEditorRouter);
 app.use('/rewind-editor', rewindEditorRouter);
+app.use('/atlas', createAtlasRouter({
+  maps: () => admin.database().ref('loreAtlas/maps'),
+  readWikiCatalog: s3LoreRouter.readWikiCatalog,
+}));
 
 // Endpoint: получить публичные данные пользователя по tg_id
 app.get('/auth/user/:id', async (req, res) => {
@@ -437,25 +443,7 @@ app.get('/users/:id/displayName', async (req, res) => {
 
 // Endpoint: проверить, является ли пользователь мастером (MASTERS env)
 app.get('/auth/is_master/:id', (req, res) => {
-  const id = String(req.params.id || '');
-  try {
-    const raw = process.env.MASTERS || process.env.MASTERS_LIST || '';
-    let masters = [];
-    if (!raw) {
-      masters = [];
-    } else {
-      try {
-        masters = JSON.parse(raw);
-      } catch (e) {
-        masters = String(raw).split(',').map(s => s.trim()).filter(Boolean);
-      }
-    }
-    const isMaster = masters.map(String).includes(id);
-    res.json({ isMaster: !!isMaster });
-  } catch (e) {
-    console.error('GET /auth/is_master error', e);
-    res.status(500).json({ error: e.message });
-  }
+  res.json({ isMaster: isMaster(req.params.id) });
 });
 
 // Endpoint: проверить, является ли пользователь админом (ADMINS env)

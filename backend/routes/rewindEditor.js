@@ -87,18 +87,38 @@ function normalizeGame(game, fileName) {
     title: String(game.title || ''),
     date: String(game.date || ''),
     description: String(game.description || ''),
-    characters: Array.isArray(game.characters) ? game.characters.map(String) : [],
+    cover: typeof game.cover === 'string' ? game.cover : undefined,
+    location: typeof game.location === 'string' ? game.location : undefined,
+    autoIllustration: game.autoIllustration === false ? false : undefined,
+    characters: Array.isArray(game.characters) ? game.characters.map(value =>
+      value && typeof value === 'object' ? { name: String(value.name || ''), picture: String(value.picture || '') } : String(value)) : [],
     charactersID: Array.isArray(game.charactersID) ? game.charactersID.map(String) : [],
     content: `${S3_BASE_URL}/${REWIND_PREFIX}/${encodeURIComponent(fileName)}`,
     public: game.public !== false,
     allowedUserIds: Array.isArray(game.allowedUserIds) ? game.allowedUserIds.map(String) : [],
-    allowedTgIds: [],
+    allowedTgIds: Array.isArray(game.allowedTgIds) ? game.allowedTgIds.map(String) : [],
   };
 }
 
 router.use(requireAuth, requireEditor);
 
 router.get('/access', (req, res) => res.json({ success: true, allowed: true }));
+
+router.post('/images', express.raw({ type: ['image/jpeg', 'image/png', 'image/webp'], limit: '6mb' }), async (req, res) => {
+  const bytes = req.body;
+  const type = req.get('Content-Type');
+  const valid = Buffer.isBuffer(bytes) && (
+    (type === 'image/jpeg' && bytes.subarray(0, 3).equals(Buffer.from('ffd8ff', 'hex'))) ||
+    (type === 'image/png' && bytes.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'))) ||
+    (type === 'image/webp' && bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP')
+  );
+  if (!valid) return res.status(400).json({ error: 'Нужен файл JPEG, PNG или WebP' });
+  const key = `${REWIND_PREFIX}/images/${require('node:crypto').randomUUID()}.${type.split('/')[1]}`;
+  try {
+    await createS3Client().send(new PutObjectCommand({ Bucket: S3_BUCKET, Key: key, Body: bytes, ContentType: type }));
+    res.status(201).json({ url: `${S3_BASE_URL}/${key}` });
+  } catch (error) { sendError(res, error); }
+});
 
 router.get('/users', async (req, res) => {
   try {
@@ -153,7 +173,8 @@ router.put('/games/:gameId', async (req, res) => {
     const current = manifest.games[index];
     const fileName = fileNameFromContent(current.content);
     await writeObject(s3, gameKey(fileName), content, 'text/markdown; charset=utf-8');
-    manifest.games[index] = normalizeGame({ ...current, ...game, id: gameId }, fileName);
+    manifest.games[index] = { ...current, ...normalizeGame({ ...current, ...game, id: gameId }, fileName) };
+    delete manifest.games[index].allowedUsers;
     await writeObject(s3, `${REWIND_PREFIX}/rewind.json`, JSON.stringify(manifest, null, 2), 'application/json; charset=utf-8');
     res.json({ success: true, game: manifest.games[index] });
   } catch (error) { sendError(res, error); }
@@ -168,7 +189,7 @@ router.post('/games', async (req, res) => {
     const gameId = validateSegment(game.id, 'game id');
     const s3 = createS3Client();
     const manifest = JSON.parse(await readObject(s3, `${REWIND_PREFIX}/rewind.json`));
-    if ((manifest.games || []).some(item => String(item.id) === gameId)) return res.status(409).json({ success: false, error: 'Game already exists' });
+    if ((manifest.games || []).some(item => String(item.id) === gameId || fileNameFromContent(item.content) === safeFileName)) return res.status(409).json({ success: false, error: 'Game already exists' });
     await writeObject(s3, gameKey(safeFileName), content, 'text/markdown; charset=utf-8');
     const created = normalizeGame({ ...game, id: gameId }, safeFileName);
     manifest.games = [...(manifest.games || []), created];

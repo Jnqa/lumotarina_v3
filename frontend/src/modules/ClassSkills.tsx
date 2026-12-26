@@ -1,4 +1,7 @@
 import { writeCharacter } from '../utils/characterWrite'
+import { createPortal } from 'react-dom'
+import type useCharacter from '../characterPage/hooks/useCharacter'
+import type { CharacterType } from '../characterPage/hooks/useCharacter'
 import { useEffect, useState } from "react";
 import "./ClassPreviewSkills.css";
 import { showToast } from '../utils/toast';
@@ -10,6 +13,7 @@ type SkillItem = {
   name: string;
   effect: string;
   description?: string;
+  descripton?: string;
   level?: number;
   dice?: string;
   needs?: string[];
@@ -37,7 +41,7 @@ type ElementChoice = {
   elements?: string[];
 };
 
-type ClassData = {
+export type ClassData = {
   id: string;
   name: string;
   version?: number;
@@ -146,12 +150,14 @@ function SkillBranch({
           </div>
           <div className="node-effect">{skill.effect}</div>
         </div>
-        <div
+        <button
+          type="button"
           className="status-mark"
+          aria-label={`Навык: ${skill.name}`}
           onClick={e => { e.stopPropagation(); onLearn(skill); }}
         >
           {statusMark}
-        </div>
+        </button>
       </div>
 
       {hasChildren && (
@@ -233,12 +239,14 @@ function SkillTreeRoot({
           </div>
           <div className="node-effect">{skill.effect}</div>
         </div>
-        <div
+        <button
+          type="button"
           className="status-mark"
+          aria-label={`Навык: ${skill.name}`}
           onClick={e => { e.stopPropagation(); onLearn(skill); }}
         >
           {statusMark}
-        </div>
+        </button>
       </div>
 
       {hasChildren && expanded && (
@@ -277,19 +285,26 @@ interface CharacterIDs {
 export default function ClassSkills({
   CharacterID,
   isNoTitle = false,
+  sheet,
 }: {
-  CharacterID: CharacterIDs;
+  CharacterID?: CharacterIDs;
   isNoTitle?: boolean;
+  sheet?: { character: CharacterType; classData: ClassData | null; save: ReturnType<typeof useCharacter>['save']; saving: boolean };
 }) {
-  const [character, setCharacter] = useState<any | null>(null);
-  const [classData, setClassData] = useState<ClassData | null>(null);
+  const [localCharacter, setCharacter] = useState<CharacterType | null>(null);
+  const [localClassData, setClassData] = useState<ClassData | null>(null);
+  const character = sheet?.character ?? localCharacter;
+  const classData = sheet ? sheet.classData : localClassData;
+  const userId = CharacterID?.userId;
+  const characterId = CharacterID?.characterId;
+  const classId = localCharacter?.class;
   const [selectedSkill, setSelectedSkill] = useState<SkillItem | null>(null);
   const [selectedSectionKey, setSelectedSectionKey] = useState<keyof SkillCategory | null>(null);
   const [showLearnedOnly, setShowLearnedOnly] = useState(true);
   const [selectedElement, setSelectedElement] = useState<string | null>(null);
 
   const API_BASE =
-    (import.meta as any).env?.VITE_API_BASE || "http://localhost:3111";
+    import.meta.env.VITE_API_BASE || "http://localhost:3111";
 
   function toggleFilter() {
     setShowLearnedOnly(v => !v);
@@ -304,7 +319,7 @@ export default function ClassSkills({
     setSelectedSkill(null);
   }
 
-  function handleLearn(skill: SkillItem, sectionKey: keyof SkillCategory) {
+  async function handleLearn(skill: SkillItem, sectionKey: keyof SkillCategory) {
     if (!character) return;
 
     const sp = character.skillpoints || 0;
@@ -319,15 +334,26 @@ export default function ClassSkills({
       return;
     }
 
-    const next = { ...character };
-    if (!next.skills || typeof next.skills !== "object") next.skills = {};
-    if (!Array.isArray(next.skills[sectionKey])) next.skills[sectionKey] = [];
+    const storedSkills = character.skills?.[sectionKey];
+    const previousSkills = Array.isArray(storedSkills) ? storedSkills : [];
+    if (previousSkills.some(item => item?.name === skill.name)) return;
 
-    if ((next.skills[sectionKey] || []).some((x: any) => x.name === skill.name)) return;
+    const next = {
+      ...character,
+      skills: { ...character.skills, [sectionKey]: [...previousSkills, skill] },
+      skillpoints: Math.max(0, sp - 1),
+    };
 
-    next.skills[sectionKey] = [...(next.skills[sectionKey] || []), skill];
-    next.skillpoints = Math.max(0, (next.skillpoints || 0) - 1);
-
+    if (sheet) {
+      try {
+        await sheet.save({ skills: next.skills, skillpoints: next.skillpoints }, character);
+        closeModal();
+        showToast(`Изучено: ${skill.name}`, { type: "success" });
+      } catch (error) {
+        showToast(error instanceof Error ? error.message : "Не удалось сохранить навык", { type: "error" });
+      }
+      return;
+    }
     setCharacter(next);
     setSelectedSkill(null);
     showToast(`Изучено: ${skill.name}`, { type: "success" });
@@ -340,13 +366,13 @@ export default function ClassSkills({
         const userId = sj?.success && sj.user
           ? (sj.user.tgId || sj.user.userId || sj.user.uid)
           : null;
-        const remoteId = CharacterID.characterId;
+        const remoteId = characterId;
         if (userId && remoteId) {
           try {
             const resp = await writeCharacter(`${API_BASE}/characters/user/${encodeURIComponent(userId)}/${encodeURIComponent(remoteId)}`, 'PUT', character._revision, { skills: next.skills, skillpoints: next.skillpoints });
             if (resp.ok) {
               const { _revision } = await resp.json();
-              setCharacter((prev: any) => ({ ...prev, _revision }));
+              setCharacter(prev => prev ? { ...prev, _revision } : prev);
               showToast("Навык сохранён на сервере", { type: "success" });
             } else {
               const txt = await resp.text();
@@ -365,22 +391,21 @@ export default function ClassSkills({
   }
 
   useEffect(() => {
-    const { userId, characterId } = CharacterID;
     if (!userId || !characterId) return;
     fetch(`${API_BASE}/characters/user/${userId}/${characterId}`)
       .then(r => r.json())
       .then(setCharacter);
-  }, [CharacterID]);
+  }, [API_BASE, userId, characterId]);
 
   useEffect(() => {
-    if (!character?.class) return;
-    fetch(`${API_BASE}/classes/${character.class}`)
+    if (!classId) return;
+    fetch(`${API_BASE}/classes/${classId}`)
       .then(r => r.json())
       .then(setClassData);
-  }, [character]);
+  }, [API_BASE, classId]);
 
   const persistedElement =
-    (character as any)?.selectedElement || (character as any)?.element || null;
+    character?.selectedElement || character?.element || null;
 
   useEffect(() => {
     if (persistedElement) setSelectedElement(persistedElement);
@@ -413,7 +438,7 @@ export default function ClassSkills({
   const learnedSet = new Set(
     Object.values(character.skills ?? {})
       .flat()
-      .map((s: any) => s.name)
+      .flatMap(skill => skill?.name ? [skill.name] : [])
   );
 
   const selectedIsLearned = selectedSkill ? learnedSet.has(selectedSkill.name) : false;
@@ -519,24 +544,24 @@ export default function ClassSkills({
           </section>
         );
       })}
-      {showLearnedOnly && (
-            <button
-              onClick={toggleFilter}
-              className={`button-skill-toggle-bottom ${showLearnedOnly ? "active" : ""}`}
-            >
-              {showLearnedOnly ? "Показать все навыки" : "Показать изученные"}
-            </button>
-            )
-      }
+      {(showLearnedOnly || isNoTitle) && (
+        <button
+          type="button"
+          onClick={toggleFilter}
+          className={`button-skill-toggle-bottom ${showLearnedOnly ? "active" : ""}`}
+        >
+          {showLearnedOnly ? "Показать все навыки" : "Показать изученные"}
+        </button>
+      )}
       {/* ── модалка изучения ── */}
-      {selectedSkill && (
-        <div className="modal-backdrop" onClick={closeModal}>
-          <div className="modal-learn" onClick={e => e.stopPropagation()}>
+      {selectedSkill && createPortal(
+        <div className={sheet ? 'modal-backdrop sheet-skill-dialog' : 'modal-backdrop'} onClick={closeModal}>
+          <div className="modal-learn" role="dialog" aria-modal="true" aria-label={selectedSkill.name} onClick={e => e.stopPropagation()}>
             <h3>{selectedSkill.name}</h3>
 
             <p>{selectedSkill.effect}</p>
-            {(selectedSkill.description || (selectedSkill as any).descripton) && (
-              <p>{selectedSkill.description || (selectedSkill as any).descripton}</p>
+            {(selectedSkill.description || selectedSkill.descripton) && (
+              <p>{selectedSkill.description || selectedSkill.descripton}</p>
             )}
             {selectedSkill.dice && <p>🎲 {selectedSkill.dice}</p>}
 
@@ -544,11 +569,9 @@ export default function ClassSkills({
 
             {selectedCanLearn ? (
               <button
+                disabled={sheet?.saving}
                 onClick={() => {
-                  if (selectedSkill && selectedSectionKey) {
-                    handleLearn(selectedSkill, selectedSectionKey);
-                    closeModal();
-                  }
+                  if (selectedSectionKey) void handleLearn(selectedSkill, selectedSectionKey);
                 }}
               >
                 Изучить
@@ -557,7 +580,7 @@ export default function ClassSkills({
               <div style={{ color: "#ccc", fontSize: "0.9em", marginBottom: "8px" }}>
                 {selectedIsLearned
                   ? "Навык уже изучен"
-                  : character.skillpoints <= 0
+                  : (character.skillpoints || 0) <= 0
                   ? "Нет очков навыков"
                   : "Требуются предшествующие навыки"}
               </div>
@@ -565,7 +588,7 @@ export default function ClassSkills({
 
             <button onClick={closeModal}>Отмена</button>
           </div>
-        </div>
+        </div>, document.body
       )}
     </div>
   );

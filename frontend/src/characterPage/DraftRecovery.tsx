@@ -19,7 +19,7 @@ export default function DraftRecovery({storageKey, current, apply, notes = false
     try { sessionStorage.removeItem(storageKey) } catch { return }
     setFields({})
   }
-  return <details style={{padding:'0.7rem', border:'1px solid #a88847',borderRadius:10,
+  return <details style={{padding:'0.7rem', border:'1px solid var(--sheet-line, #a88847)',borderRadius:10,
     marginBottom:12, maxHeight:'40vh',overflow:'auto',overflowWrap:'anywhere'}}>
     <summary style={{cursor:'pointer'}}>Найден черновик · Сравнить</summary>
     <p>Перенесите нужные поля и сохраните форму. Черновик останется до удаления или закрытия вкладки.</p>

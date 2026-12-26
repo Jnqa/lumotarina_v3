@@ -1,34 +1,31 @@
 import DraftRecovery from '../DraftRecovery'
 import { draftKey } from '../../utils/characterWrite'
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import useCharacter from '../hooks/useCharacter'
+import { useCharacterSheet } from '../hooks/characterSheetContext'
 import './CharacterPageEdit.css'
 import { Gallery } from '../../modules/Gallery';
 
 export default function CharacterPageEdit() {
-  const params = useParams()
-  return <Editor key={JSON.stringify(params)} />
+  const { character } = useCharacterSheet()
+  return character ? <Editor /> : null
 }
 
 function Editor() {
-  const { userId, charId } = useParams<{ userId: string; charId: string }>()
-  const { character, loading, error, save, url } = useCharacter(userId, charId)
-  const [draft, setDraft] = useState<any>(null)
+  const { charId } = useParams<{ charId: string }>()
+  const { character, saving, save, url } = useCharacterSheet()
+  const [snapshot] = useState(() => character!)
+  const [draft, setDraft] = useState(() => ({
+    name: snapshot.name || '',
+    avatar: snapshot.picture || snapshot.avatar || '',
+    hp: snapshot.hp ?? 0,
+    story: snapshot.story || '',
+  }))
   const nav = useNavigate()
   const [galleryOpen, setGalleryOpen] = useState<boolean>(false);
   const GALLERY_BASE = 'https://7871309f-1cc3-4e52-b3e7-0092c8fa743f.selstorage.ru/images/';
   
 
-  useEffect(() => {
-    if (character && !draft) {
-      setDraft({ name: character.name || '', avatar: character.picture || character.avatar || '', hp: character.hp ?? 0, story: character.story || '' })
-    }
-  }, [character])
-
-  if (loading) return <div className="cp-edit-root">Загрузка...</div>
-  if (error) return <div className="cp-edit-root">{error}</div>
-  if (!character) return <div className="cp-edit-root">Персонаж не найден</div>
 
   function valid() {
     if (!draft) return false
@@ -40,14 +37,14 @@ function Editor() {
   async function handleSave() {
     if (!valid()) return alert('Проверьте поля')
     try {
-      await save({ name: draft.name, picture: draft.avatar, avatar: draft.avatar, hp: draft.hp, story: draft.story })
+      await save({ name: draft.name, picture: draft.avatar, avatar: draft.avatar, hp: draft.hp, story: draft.story }, snapshot)
       nav(-1)
-    } catch (e: any) {
-      alert('Ошибка сохранения: ' + (e?.message || ''))
+    } catch (error) {
+      alert(error instanceof Error ? error.message : 'Ошибка сохранения')
     }
   }
 
-  async function handleGallerySelect(item: any) {
+  async function handleGallerySelect(item: { path: string; file?: string }) {
     if (!item) return;
     const pictureUrl = (typeof item.path === 'string' && item.path.startsWith('http')) ? item.path : (GALLERY_BASE + (item.path || item.file || ''));
     setDraft({ ...draft, avatar: pictureUrl });
@@ -84,7 +81,7 @@ function Editor() {
           </label>
 
           <div className="cp-edit-actions">
-            <button className="cp-save" onClick={handleSave} disabled={!valid()}>Сохранить</button>
+            <button className="cp-save" onClick={handleSave} disabled={saving || !valid()}>Сохранить</button>
             <button className="cp-cancel" onClick={() => nav(-1)}>Отмена</button>
           </div>
         </div>

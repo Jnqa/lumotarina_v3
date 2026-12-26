@@ -1,326 +1,91 @@
-.inventory-page {
-  padding: 16px;
-  padding-bottom: 90px;
-  color: #e0e0e0;
-  background-color: #0d0d0d; /* Более глубокий черный */
-  font-family: 'Inter', -apple-system, sans-serif;
-}
-
-.inventory-page h1 {
-  margin: 0 0 12px 0;
-  font-size: 18px;
-  font-weight: 600;
-  letter-spacing: 0.05em; /* Чуть больше воздуха для "премиальности" */
-  color: #ffd700; /* Чистое золото */
-  text-transform: uppercase;
-  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.5);
+.inventory-page,
+.notes-page {
+  background: var(--sheet-panel);
+  border-radius: 13px;
+  padding: 14px 12px;
+  min-width: 0;
 }
 
 .inventory-page ul {
   list-style: none;
-  margin: 12px 0;
+  margin: 9px 0 14px;
   padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  display: grid;
+  gap: 6px;
 }
 
-.inventory-page li {
-  background: #1a1a1a;
-  border: 1px solid #3d3522;
-  padding: 0 12px;
-  border-radius: 10px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 52px; /* Фиксируем минимальную высоту всех строк */
-  transition: all 0.3s ease;
-  cursor: pointer; /* Кликабельный элемент */
-}
-
-.inventory-page li:hover {
-  border-color: #d4af37; /* Яркое золото при наведении */
-  background: #221f18;
-  box-shadow: 0 0 10px rgba(212, 175, 55, 0.1);
+.inventory-page button.inventory-entry {
+  width: 100%;
+  min-height: 46px;
+  background: var(--sheet-raised);
+  text-align: start;
+  padding-inline: 10px;
 }
 
 .inventory-item {
   display: flex;
   align-items: center;
-  gap: 12px;
-  flex: 1; /* Занимает всё свободное место, прижимая кнопку вправо */
-  min-width: 0; /* Важно для обрезки длинного текста */
-}
-
-.item-name {
-  font-size: 14px;
-  font-weight: 500;
-  color: #f2e6d0;
-  /* Защита от вываливания длинных названий */
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.item-qty {
-  flex-shrink: 0; /* Чтобы цифры не сжимались */
-  font-size: 11px;
-  font-weight: 700;
-  color: #ffd700;
-  background: #2d2616;
-  border: 1px solid #5c4b24;
-  padding: 2px 8px;
-  border-radius: 4px;
-  min-width: 24px;
-  text-align: center;
   justify-content: space-between;
+  gap: 9px;
+  min-width: 0;
 }
 
-.add-item {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  border: 1px solid #2d2616;
-  padding: 10px;
-  border-radius: 10px;
-  width: 100%;
-  max-width: 420px; /* удобная ширина на телефоне */
+.inventory-item .item-name { min-width: 0; overflow-wrap: anywhere; color: var(--sheet-text); }
+.inventory-item .item-qty { color: var(--sheet-gold); flex-shrink: 0; }
+
+.inventory-page .add-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 58px 44px;
+  gap: 6px;
+}
+
+.inventory-page :is(input, textarea),
+.notes-page .notes-textarea {
+  min-width: 0;
   box-sizing: border-box;
-}
-
-.add-item input[type="text"] {
-  flex: 1 1 0;
-  min-width: 120px;
-}
-
-.input-number {
-  width: 24px !important;
-  min-width: 24px;
-  text-align: center;
-}
-
-@media (max-width: 400px) {
-  .add-item {
-    gap: 6px;
-    padding: 8px;
-  }
-
-  .input-number {
-    width: 40px;
-    min-width: 40px;
-  }
-}
-
-.add-item button {
-  margin: 0;
-  flex-shrink: 0;
-}
-
-.add-item-desc {
-  width: 100%;
-  margin-top: 8px;
-  background: #151515;
-  border: 1px solid #3d3522;
-  color: #fff;
-  padding: 8px 12px;
+  border: 1px solid var(--sheet-line);
   border-radius: 8px;
-  outline: none;
-  font-size: 13px;
-  font-family: inherit;
-  resize: vertical;
-  min-height: 60px;
-  transition: border-color 0.2s, box-shadow 0.2s;
+  background: var(--sheet-bg);
+  color: var(--sheet-text);
+  font: 16px/1.4 system-ui, sans-serif;
+  padding: 9px;
 }
 
-.add-item-desc:focus {
-  border-color: #ffd700;
-  box-shadow: 0 0 5px rgba(255, 215, 0, 0.2);
-}
+.inventory-page :is(input, textarea)::placeholder,
+.notes-page textarea::placeholder { color: var(--sheet-muted); opacity: 1; }
 
-.add-item-desc::placeholder {
-  color: #666;
-}
+.inventory-page .add-item-desc { grid-column: 1 / -1; resize: vertical; min-height: 62px; }
 
-/* Стилизация кнопок внутри списка */
-.inventory-page li button {
-  margin-left: 16px; /* Отступ от контента */
-  flex-shrink: 0;   /* Кнопка не должна менять размер */
-  height: 32px;     /* Фиксированная высота кнопок в списке */
-  padding: 0 12px;
-}
-
-.inventory-page input {
-  background: #151515;
-  border: 1px solid #3d3522;
-  color: #fff;
-  padding: 8px 12px;
-  border-radius: 8px;
-  outline: none;
-  transition: border-color 0.2s, box-shadow 0.2s;
-}
-
-.inventory-page input:focus {
-  border-color: #ffd700;
-  box-shadow: 0 0 5px rgba(255, 215, 0, 0.2);
-}
-
-.inventory-page button {
-  /* Более глубокий золотой градиент, чтобы черный текст выделялся */
-  background: linear-gradient(180deg, #d4af37 0%, #b8860b 100%);
-  color: #000000; 
-  
-  /* Темная тонкая граница вместо светлой — она "собирает" форму */
-  border: 1px solid #7d6117;
-  
-  padding: 8px 14px;
-  border-radius: 8px;
-  font-size: 12px;
-  font-weight: 600; /* Максимальная жирность для четкости */
-  text-transform: uppercase; /* Капс всегда лучше читается на кнопках */
-  letter-spacing: 0.08em;
-  font-family: 'Cinzel', serif;
-  cursor: pointer;
-  transition: all 0.2s ease;
-  
-  margin: 8px;
-  /* Убираем светлую тень, она мешает. Можно добавить легкий блеск самой кнопке */
-  text-shadow: none; 
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3);
-}
-
-.inventory-page button:hover {
-  background: #ffd700; /* Яркое чистое золото */
-  border-color: #aa8928;
-  box-shadow: 0 0 15px rgba(212, 175, 55, 0.3);
-}
-
-.inventory-page button:active {
-  transform: scale(0.96);
-  opacity: 0.9;
-}
-
-/* Modal styles */
-.modal-backdrop {
+.inventory-page .modal-backdrop {
   position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: rgba(0, 0, 0, 0.8);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 1000;
-  padding: 16px;
+  inset: 0;
+  padding: 10px;
+  display: grid;
+  place-items: center;
+  z-index: 1400;
+  background: #000b;
 }
 
-.modal-content {
-  background: #1a1a1a;
-  border: 1px solid #3d3522;
-  border-radius: 12px;
-  padding: 20px;
-  max-width: 400px;
-  width: 100%;
-  max-height: 80vh;
-  overflow-y: auto;
-}
-
-.item-edit-modal h2 {
-  margin: 0 0 16px 0;
-  font-size: 16px;
-  font-weight: 600;
-  color: #ffd700;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-}
-
-.modal-field {
-  margin-bottom: 16px;
-}
-
-.modal-field label {
-  display: block;
-  font-size: 12px;
-  font-weight: 600;
-  color: #b8b8b8;
-  margin-bottom: 6px;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-}
-
-.modal-field input,
-.modal-field textarea {
-  width: 100%;
-  background: #151515;
-  border: 1px solid #3d3522;
-  color: #fff;
-  padding: 10px 12px;
-  border-radius: 8px;
-  outline: none;
-  font-size: 14px;
-  font-family: inherit;
+.inventory-page .modal-content {
+  width: min(100%, 430px);
+  max-height: 90dvh;
+  overflow: auto;
   box-sizing: border-box;
-  transition: border-color 0.2s, box-shadow 0.2s;
+  padding: 16px;
+  border-radius: 13px;
+  border: 1px solid var(--sheet-line);
+  background: var(--sheet-panel);
 }
 
-.modal-field input:focus,
-.modal-field textarea:focus {
-  border-color: #ffd700;
-  box-shadow: 0 0 5px rgba(255, 215, 0, 0.2);
+.item-edit-modal h2 { margin: 0 0 12px; color: var(--sheet-gold); font-size: 19px; }
+
+.item-edit-modal .modal-field {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 10px;
+  color: var(--sheet-muted);
 }
 
-.modal-field textarea {
-  resize: vertical;
-  min-height: 80px;
-}
-
-/* Quantity field inline with label */
-.modal-field-qty {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.modal-field-qty label {
-  margin-bottom: 0;
-  white-space: nowrap;
-}
-
-.modal-field-qty input {
-  width: 80px;
-  flex-shrink: 0;
-}
-
-.modal-actions {
-  display: flex;
-  gap: 12px;
-  margin-top: 20px;
-}
-
-.modal-actions button {
-  flex: 1;
-  margin: 0;
-}
-
-.modal-actions .btn-delete {
-  background: linear-gradient(180deg, #8b0000 0%, #5c0000 100%);
-  border: 1px solid #7d1717;
-  color: #fff;
-}
-
-.modal-actions .btn-delete:hover {
-  background: #a00000;
-  box-shadow: 0 0 10px rgba(139, 0, 0, 0.4);
-}
-
-.modal-actions .btn-save {
-  background: linear-gradient(180deg, #d4af37 0%, #b8860b 100%);
-  border: 1px solid #7d6117;
-  color: #000;
-}
-
-.modal-actions .btn-save:hover {
-  background: #ffd700;
-  box-shadow: 0 0 15px rgba(212, 175, 55, 0.3);
-}
+.item-edit-modal .modal-actions { display: flex; flex-wrap: wrap; justify-content: end; gap: 7px; }
+.item-edit-modal .modal-actions button { padding-inline: 12px; }
+.item-edit-modal .btn-delete { background: #402829; }

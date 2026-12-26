@@ -7,13 +7,17 @@ if (!JWT_SECRET) {
 }
 
 // Middleware для проверки JWT из httpOnly cookie
+function readSession(req) {
+  const token = req.cookies?.session;
+  return token ? jwt.verify(token, JWT_SECRET) : null;
+}
+
 function requireAuth(req, res, next) {
-  const token = req.cookies.session;
+  const token = req.cookies?.session;
   if (!token) return res.status(401).json({ success: false, error: 'Unauthorized' });
   
   try {
-    const decoded = jwt.verify(token, JWT_SECRET);
-    req.user = decoded;
+    req.user = readSession(req);
     next();
   } catch (e) {
     res.status(401).json({ success: false, error: 'Invalid or expired session' });
@@ -31,4 +35,4 @@ function canAccessUserData(req, targetUserId) {
   return false;
 }
 
-module.exports = { requireAuth, canAccessUserData };
+module.exports = { requireAuth, canAccessUserData, readSession };

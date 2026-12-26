@@ -1,86 +1,56 @@
+import { useId, useLayoutEffect, useRef, useState } from 'react'
+import CharacterPreview, { type AbilitiesData } from '../../../modules/CharacterPreview'
+import type { CharacterType } from '../../hooks/useCharacter'
+import PowersPage from '../../powers/PowersPage'
 import './CharacterHero.css'
-import { useState } from "react";
-import CharacterPreview from '../../../modules/CharacterPreview'
-import ClassSkills from '../../../modules/ClassSkills';
-// no navigation needed any more
 
-type Props = {
-  name?: string
-  picture?: string
-  avatar?: string
-  hp?: number
-  hpMax?: number
-  classNameStr?: string
-  level?: number
-  armor?: number
-  skillpoints?: number
-  abilityPoints?: number
-  story?: string
-  userId?: string
-  charId?: string
-  totalMaxHP?: number
-}
-
-export default function CharacterHero({ name, picture, avatar, hp = 0, hpMax = 0, classNameStr, level, armor, story, userId, charId, totalMaxHP = 0 }: Props) {
+export default function CharacterHero({ character, abilitiesData }: { character: CharacterType; abilitiesData: AbilitiesData }) {
   const [flipped, setFlipped] = useState(false)
-  const [isAnimating, setIsAnimating] = useState(false); // [!] Новый стейт
-  const percent = totalMaxHP > 0 ? Math.max(0, Math.min(100, (hp / totalMaxHP) * 100)) : 0
+  const portraitButton = useRef<HTMLButtonElement>(null)
+  const flipButton = useRef<HTMLButtonElement>(null)
+  const focusAfterFlip = useRef(false)
+  const backId = useId()
 
-  console.log('CharacterHero hpMax/totalMaxHP', { hpMax, totalMaxHP })
+  useLayoutEffect(() => {
+    if (!focusAfterFlip.current) return
+    focusAfterFlip.current = false
+    const button = flipped ? flipButton.current : portraitButton.current
+    button?.focus({ preventScroll: true })
+  }, [flipped])
 
-  const toggleFlip = () => {
-    setIsAnimating(true); // Включаем 3D-режим
-    setFlipped(f => !f);
-    
-    // Выключаем 3D-режим после окончания анимации (0.6s)
-    setTimeout(() => {
-      setIsAnimating(false);
-    }, 600);
-  };
+  function changeSide(showBack: boolean) {
+    focusAfterFlip.current = true
+    setFlipped(showBack)
+  }
 
   return (
-    <div className={`flip-card${flipped ? ' is-flipped' : ''} ${isAnimating ? ' is-animating' : ''}`}>
-      <div className="flip-card-inner">
-        <div className="flip-card-front">
-          <div className="character-hero">
-            <div className="hero-avatar">
-              <div className="hero-info-top">
-                  <div className="hero-armor">🛡️{armor ?? '—'}</div>
-                  <div className="hero-hp-bar">
-                    <div className="hero-hp-fill" style={{ width: `${percent}%` }} />
-                    <div className="hero-hp-text">{hp ?? 0}/{totalMaxHP ?? 0}</div>
-                  </div>
-              </div>
-            <div className="hero-info">
-              <div className="hero-name">{name}</div>
-            </div>
-              <img src={picture || avatar || '/profile_pictures/profile_picture_00.jpg'} alt={name} onClick={toggleFlip} />
-            </div>
-
-          </div>
-          <div className="abilities-map">
-            <CharacterPreview userId={(userId) as string} charId={(charId) as string} />
-          </div>
-          <div className="hero-class-level">{classNameStr || ''} · Уровень {level || 1}</div>
-          <button className={`flip-btn${flipped ? ' is-flipped' : ''} ${isAnimating ? ' is-animating' : ''}`} onClick={toggleFlip}>
-            ⤿
+    <article className="player-card" data-flipped={flipped} aria-label={`Карточка ${character.name}`}>
+      {flipped && (
+        <button className="card-flip" ref={flipButton} type="button" aria-label="К портрету"
+          onClick={() => changeSide(false)}>
+          <span aria-hidden="true">⟳</span>
+        </button>
+      )}
+      <div className="player-card-inner">
+        <div className="player-card-face player-card-front" inert={flipped}>
+          <button className="card-portrait" ref={portraitButton} type="button" aria-label="Перевернуть карточку персонажа"
+            aria-controls={backId} onClick={() => changeSide(true)}>
+            <img src={character.picture || character.avatar || '/profile_pictures/profile_picture_00.jpg'} alt="" />
           </button>
+          <div className="card-name">
+            <h1>{character.name}</h1>
+            <p>{character.class || character.classInfo || ''}{character.class || character.classInfo ? ' · ' : ''}Уровень {character.level || 1}</p>
+          </div>
+          <CharacterPreview snapshot={character} definitions={abilitiesData} />
         </div>
-        <div className="flip-card-back">
-            <div className="hero-story title" onClick={toggleFlip}>История персонажа</div>
-            <div className="hero-story-wrapper">
-              <div className="hero-story" onClick={toggleFlip}>
-              {story}
-              </div>
-              <div className="skills-map">
-                <ClassSkills CharacterID={{userId: userId as string, characterId: charId as string}} isNoTitle={true} />
-              </div>
-            </div>
-          <button className={`flip-btn${flipped ? ' is-flipped' : ''} ${isAnimating ? ' is-animating' : ''} `} onClick={toggleFlip}>
-            ⤾
-          </button>
+        <div id={backId} className="player-card-face player-card-back" inert={!flipped}>
+          <h2>История персонажа</h2>
+          <div className="card-back-content">
+            {character.story && <p className="card-story">{character.story}</p>}
+            <PowersPage onCard />
+          </div>
         </div>
       </div>
-    </div>
+    </article>
   )
 }

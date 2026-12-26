@@ -1,24 +1,20 @@
-// removed unused React import (using automatic JSX runtime)
-// PowerCard not used here; abilities are edited in a compact grid
-import useCharacter from '../hooks/useCharacter'
-import { useParams } from 'react-router-dom'
+import ClassSkills from '../../modules/ClassSkills'
+import { useCharacterSheet } from '../hooks/characterSheetContext'
 import './PowersPage.css'
-import '../../modules/ClassPreviewSkills.css'
-import ClassSkills from '../../modules/ClassSkills';
 
-export default function PowersPage() {
-  const { userId, charId } = useParams<{ userId: string; charId: string }>()
-  const { character, loading, error } = useCharacter(userId, charId)
-
-  if (loading) return <div>Загрузка...</div>
-  if (error) return <div>{error}</div>
-  if (!character) return <div>Персонаж не найден</div>
+export default function PowersPage({ onCard = false }: { onCard?: boolean }) {
+  const { character, classData, classError, save, saving } = useCharacterSheet()
+  if (!character) return null
 
   return (
-    <main className="powers-page">
-      <div className="skills-map">
-        <ClassSkills CharacterID={{userId: userId as string, characterId: charId as string}} />
-      </div>
-    </main>
+    <div className={onCard ? 'card-powers' : 'powers-page'}>
+      <h2>Древо умений</h2>
+      {classError ? <p role="status">{classError}</p> : character.class ? (
+        <ClassSkills
+          isNoTitle={onCard}
+          sheet={{ character, classData, save, saving }}
+        />
+      ) : <p>У персонажа нет класса.</p>}
+    </div>
   )
 }

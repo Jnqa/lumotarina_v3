@@ -1,42 +1,67 @@
 .powers-page {
-  min-height: 100vh;
-  padding: 20px 16px 100px;
-  background: radial-gradient(circle at top, #1e1217 0%, #0c080e 45%, #0b0913 100%);
+  background: var(--sheet-panel);
+  padding: clamp(9px, 1.3vw, 18px);
+  border-radius: 13px;
+  min-width: 0;
+}
+
+.powers-page > h2 { margin: 0 0 11px; color: var(--sheet-gold); font: 700 23px/1.2 Georgia, serif; }
+
+.main-layout .class-preview {
+  --void: var(--sheet-bg);
+  --panel: var(--sheet-panel);
+  --card: var(--sheet-raised);
+  --card-soft: var(--sheet-raised);
+  --line: var(--sheet-line);
+  --gold: var(--sheet-gold);
+  --moss: #519b7b;
+  --moss-bright: var(--sheet-accent);
+  --parchment: var(--sheet-text);
+  --mist: var(--sheet-muted);
+  width: auto;
+  padding: 0;
+}
+
+.main-layout .class-preview .panel {
+  min-width: 0;
+  padding: 10px 7px;
+  background: var(--sheet-bg);
+  border-color: var(--sheet-line);
+  box-shadow: none;
+}
+
+.main-layout .class-preview :is(.element-badge, .skill-points, .button-skill-toggle, .button-skill-toggle-bottom, .element-button) {
+  background: var(--sheet-raised);
+  border-color: var(--sheet-line);
+}
+
+.main-layout .class-preview :is(.button-skill-toggle, .button-skill-toggle-bottom, .element-button):hover {
+  background: #15382e;
+  border-color: #427463;
+}
+
+.main-layout .class-preview :is(.tag-mono, .medallion, .status-mark) { border-color: var(--sheet-line); }
+.main-layout .class-preview .is-learned > .node-row .medallion { border-color: #519b7b; }
+.main-layout .class-preview .is-locked-level > .node-row .medallion { border-color: var(--ember); }
+
+.main-layout .class-preview .chain { padding-left: 12px; }
+.main-layout .class-preview .chain::before { left: 4px; background: linear-gradient(#457d67, #132e28); }
+.main-layout .class-preview .chain.nested { margin-left: 2px; }
+.main-layout .class-preview .node-row { column-gap: 6px; }
+.main-layout .class-preview .node-main { overflow-wrap: anywhere; }
+.main-layout .class-preview .node-effect { color: var(--sheet-muted); }
+.main-layout .class-preview .status-mark { min-width: 34px; min-height: 34px; }
+
+.sheet-skill-dialog.modal-backdrop { z-index: 1500; align-items: center; }
+.sheet-skill-dialog .modal-learn {
+  background: #0a201d;
+  border: 1px solid #345a4d;
   color: #f1e7d4;
-  /* Cinzel — шрифт заголовков, а не текста: на всю страницу его лучше не
-     ставить базовым (внутренние компоненты типа ClassPreviewSkills уже
-     сами переключаются на Crimson Pro для тела текста, но "Загрузка…" /
-     "Персонаж не найден" ниже раньше наследовали Cinzel как обычный
-     параграф — отсюда нестыковка). Базовый шрифт страницы — текстовый,
-     Cinzel оставлен только декоративному заголовку ::before. */
-  font-family: 'Crimson Pro', Georgia, serif;
+  box-shadow: 0 15px 50px #000a;
+  box-sizing: border-box;
+  max-height: 85dvh;
+  overflow: auto;
 }
 
-.powers-page .skills-map {
-  max-width: 1040px;
-  margin: 0 auto;
-  padding: 6px;
-  background: rgba(12, 7, 11, 0.78);
-  border: 1px solid rgba(196, 164, 90, 0.18);
-  border-radius: 24px;
-  box-shadow: 0 20px 70px rgba(0, 0, 0, 0.55), inset 0 0 0 1px rgba(255, 255, 255, 0.02);
-}
-
-.powers-page .skills-map::before {
-  content: 'Древо умений';
-  display: block;
-  margin-bottom: 14px;
-  font-family: 'Cinzel', serif;
-  font-size: 18px;
-  letter-spacing: 0.18em;
-  color: #d4af37;
-  text-transform: uppercase;
-}
-
-.powers-page .skills-map::after {
-  content: '';
-  display: block;
-  margin-top: 16px;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(212, 175, 112, 0.35), transparent);
-}
+.sheet-skill-dialog .modal-learn button { border-color: #345a4d; }
+.sheet-skill-dialog .modal-learn button:first-of-type { background: #245943; color: #fff5df; }

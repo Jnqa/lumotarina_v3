@@ -1,22 +1,190 @@
 .main-layout {
+  --sheet-bg: #030f10;
+  --sheet-bar: #071918;
+  --sheet-panel: #091d1c;
+  --sheet-raised: #0d2724;
+  --sheet-line: #284840;
+  --sheet-text: #f1e7d4;
+  --sheet-muted: #b3c8bf;
+  --sheet-gold: #dfb974;
+  --sheet-accent: #76d3ad;
   display: flex;
   flex-direction: column;
-  height: 100vh; 
-  height: 100dvh; 
-  width: 100%;
   position: fixed;
-  top: 0;
-  left: 0;
-  overflow: hidden; 
-  background-color: #313131;
+  inset: 0 0 auto;
+  height: var(--tg-viewport-height, 100vh);
+  height: var(--tg-viewport-height, 100dvh);
+  overflow: hidden;
+  color: var(--sheet-text);
+  background: radial-gradient(ellipse at 45% 0, #0a2322, var(--sheet-bg) 60%);
+  font-family: 'Inter', system-ui, sans-serif;
+  color-scheme: dark;
 }
 
-.main-content {
-  flex: 1; 
+.main-layout :focus-visible {
+  outline: 2px solid var(--sheet-accent);
+  outline-offset: 2px;
+}
+
+.main-layout button:disabled {
+  cursor: default;
+  opacity: .55;
+}
+
+.session-header {
+  flex: none;
+  background: var(--sheet-bar);
+  box-shadow: 0 4px 18px #0005;
+  border-bottom: 1px solid var(--sheet-line);
+  padding: max(6px, env(safe-area-inset-top), var(--tg-safe-area-inset-top, 0px), var(--tg-content-safe-area-inset-top, 0px))
+    max(8px, env(safe-area-inset-right), var(--tg-safe-area-inset-right, 0px))
+    6px max(8px, env(safe-area-inset-left), var(--tg-safe-area-inset-left, 0px));
+}
+
+.session-inner {
+  max-width: 1500px;
+  margin: auto;
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+}
+
+.session-vitals,
+.session-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.session-hp {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 78px;
+  height: 42px;
+  padding: 0 6px 5px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #25191a;
+  color: #ffdad7;
+  font-variant-numeric: tabular-nums;
+  box-sizing: border-box;
+}
+
+.session-hp > span { font-size: 11px; }
+.session-hp strong,
+.session-armor strong { font-size: 14px; }
+.session-hp-track { position: absolute; inset: auto 5px 5px; height: 4px; border-radius: 8px; overflow: hidden; background: #543335; }
+.session-hp-track i { display: block; height: 100%; background: #d86b6c; }
+.session-armor { display: flex; align-items: center; gap: 3px; color: #cdeee3; }
+.session-armor > span { color: var(--sheet-accent); }
+
+.session-actions { margin-left: auto; }
+
+.session-actions > :is(button, a) {
+  display: inline-grid;
+  place-items: center;
+  height: 44px;
+  min-width: 36px;
+  box-sizing: border-box;
+  padding: 0 7px;
+  border: 1px solid var(--sheet-line);
+  border-radius: 8px;
+  background: var(--sheet-panel);
+  color: var(--sheet-text);
+  text-decoration: none;
+  font: 600 13px/1 system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.session-actions > :is(a, button[title]) { font-size: 21px; color: var(--sheet-gold); }
+.session-actions > :is(a, button):hover { background: var(--sheet-raised); }
+
+.main-layout .main-content {
   width: 100%;
-  max-width: 390px;
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-color: #365e50 transparent;
+}
+
+.sheet-grid,
+.sheet-editor {
+  width: min(100%, 525px);
+  box-sizing: border-box;
   margin: 0 auto;
-  overflow-y: auto;
-  overflow-x: hidden;
-  -webkit-overflow-scrolling: touch; 
+  padding: 12px max(9px, env(safe-area-inset-right), var(--tg-safe-area-inset-right, 0px)) 22px
+    max(9px, env(safe-area-inset-left), var(--tg-safe-area-inset-left, 0px));
+}
+
+.sheet-grid[hidden] { display: none; }
+
+.sheet-column,
+.sheet-column > section { min-width: 0; }
+
+.sheet-feedback {
+  margin: 8px auto;
+  text-align: center;
+  color: var(--sheet-muted);
+}
+
+.quests-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: grid;
+  place-items: center;
+  background: #000b;
+}
+
+.quests-modal-content {
+  width: min(92%, 600px);
+  max-height: 80dvh;
+  overflow: auto;
+  border: 1px solid var(--sheet-line);
+  border-radius: 14px;
+  background: var(--sheet-panel);
+  color: var(--sheet-text);
+}
+
+.quests-modal-content .quests-header,
+.quests-modal-content .quest-item {
+  border-color: var(--sheet-line);
+  background: var(--sheet-raised);
+}
+
+.quests-modal-content .quests-header h2 { color: var(--sheet-gold); }
+.quests-modal-content .quest-item.completed { border-color: #39694e; }
+
+@media (max-width: 1023px) {
+  .sheet-grid[data-active="character"] :is(.sheet-tree, .sheet-belongings, #sheet-abilities),
+  .sheet-grid[data-active="abilities"] :is(.sheet-tree, .sheet-belongings, #sheet-character),
+  .sheet-grid[data-active="powers"] :is(.sheet-overview, .sheet-belongings),
+  .sheet-grid[data-active="inventory"] :is(.sheet-overview, .sheet-tree, #sheet-notes),
+  .sheet-grid[data-active="notes"] :is(.sheet-overview, .sheet-tree, #sheet-inventory) {
+    display: none;
+  }
+}
+
+@media (min-width: 1024px) {
+  .session-header { padding-inline: max(20px, env(safe-area-inset-left), env(safe-area-inset-right)); }
+  .session-actions,
+  .session-vitals { gap: 10px; }
+  .session-actions > :is(a, button) { min-width: 44px; }
+  .sheet-grid:not([hidden]) {
+    display: grid;
+    grid-template-columns: minmax(290px, 1.08fr) minmax(0, 1.48fr) minmax(255px, 1fr);
+    align-items: start;
+    gap: clamp(13px, 1.5vw, 24px);
+    width: min(100%, 1540px);
+    padding: 20px clamp(16px, 2vw, 34px) 36px;
+  }
+
+  .sheet-column { display: grid; gap: 16px; }
+  .sheet-grid .notes-header .btn-back { display: none; }
 }

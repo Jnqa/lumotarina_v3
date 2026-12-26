@@ -1,119 +1,68 @@
-// removed unused React import (using automatic JSX runtime)
-// PowerCard not used here; abilities are edited in a compact grid
-import useCharacter from '../hooks/useCharacter'
-import { useParams } from 'react-router-dom'
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
+import { useCharacterSheet } from '../hooks/characterSheetContext'
+import type { CharacterType } from '../hooks/useCharacter'
 import './AbilitiesPage.css'
 
-// copy of API_BASE resolution from useCharacter hook
-function getApiBase() {
-  try {
-    // @ts-ignore
-    if (typeof window !== 'undefined' && (window as any).__RUNTIME__ && (window as any).__RUNTIME__.VITE_API_BASE) {
-      // @ts-ignore
-      return (window as any).__RUNTIME__.VITE_API_BASE
-    }
-  } catch (e) {}
-  return (import.meta as any).env?.VITE_API_BASE || 'http://localhost:3111'
-}
-
 const DEFAULT_ORDER = [
-  'Strength','Dexterity','Constitution','Intelligence','Charisma','Perception','Willpower',
-  'Engineering','Medicine','Lockpicking','Stealth','Lumion','Nature','Survival',
-  'Crafting','Athletics','Acrobatics','History'
+  'Strength', 'Dexterity', 'Constitution', 'Intelligence', 'Charisma', 'Perception', 'Willpower',
+  'Engineering', 'Medicine', 'Lockpicking', 'Stealth', 'Lumion', 'Nature', 'Survival',
+  'Crafting', 'Athletics', 'Acrobatics', 'History',
 ]
 
 export default function AbilitiesPage() {
-  const { userId, charId } = useParams<{ userId: string; charId: string }>()
-  const { character, loading, error, save } = useCharacter(userId, charId)
+  const { character, abilitiesData, save, saving } = useCharacterSheet()
+  const [draft, setDraft] = useState<{ snapshot: CharacterType; additions: Record<string, number> } | null>(null)
+  if (!character) return null
 
-  const [base, setBase] = useState<Record<string, number>>({})
-  const [adds, setAdds] = useState<Record<string, number>>({})
-  const [abilitiesData, setAbilitiesData] = useState<Record<string, any>>({})
+  const snapshot = draft?.snapshot ?? character
+  const base = snapshot.abilities ?? {}
+  const adds = draft?.additions ?? {}
+  const usedPoints = Object.values(adds).reduce((sum, value) => sum + value, 0)
+  const remaining = Math.max((snapshot.abilityPoints ?? 0) - usedPoints, 0)
 
-  useEffect(() => {
-    if (!character) return
-    const ab = character.abilities || {}
-    setBase(ab)
-    setAdds({})
-  }, [character])
-
-  // fetch master list of ability definitions from backend
-  useEffect(() => {
-    const API_BASE = getApiBase()
-    fetch(`${API_BASE}/characters/abilities`)
-      .then(r => r.json())
-      .then(setAbilitiesData)
-      .catch(() => {})
-  }, [])
-
-  if (loading) return <div>Загрузка...</div>
-  if (error) return <div>{error}</div>
-  if (!character) return <div>Персонаж не найден</div>
-
-  const totalPoints = character.abilityPoints ?? 0
-  const usedPoints = Object.values(adds).reduce((a, v) => a + (v || 0), 0)
-  const remaining = Math.max(totalPoints - usedPoints, 0)
-
-  function addPoint(k: string) {
+  function addPoint(key: string) {
     if (remaining <= 0) return
-    setAdds(a => {
-      const cur = a[k] || 0
-      return { ...a, [k]: cur + 1 }
-    })
+    setDraft({ snapshot, additions: { ...adds, [key]: (adds[key] || 0) + 1 } })
   }
 
   async function handleSave() {
+    const abilities = { ...base }
+    for (const [key, value] of Object.entries(adds)) {
+      abilities[key] = (abilities[key] || 0) + value
+    }
     try {
-      // merge base + adds
-      const newAbilities: Record<string, number> = { ...base }
-      Object.entries(adds).forEach(([k, v]) => {
-        newAbilities[k] = (newAbilities[k] || 0) + v
-      })
-      const newRemaining = remaining
-      await save({ abilities: newAbilities, abilityPoints: newRemaining })
+      await save({ abilities, abilityPoints: remaining }, snapshot)
+      setDraft(null)
       alert('Сохранено')
-    } catch (e) { alert('Ошибка сохранения') }
+    } catch (error) {
+      alert(error instanceof Error ? error.message : 'Ошибка сохранения')
+    }
   }
 
-  // build ordered list of keys
   const keys = Object.keys(abilitiesData)
-  if (keys.length === 0) {
-    // fallback to default order if server not loaded yet
-    keys.push(...DEFAULT_ORDER)
-  }
-  // sort according to DEFAULT_ORDER preserving extras
-  keys.sort((a, b) => {
-    const ai = DEFAULT_ORDER.indexOf(a)
-    const bi = DEFAULT_ORDER.indexOf(b)
-    if (ai === -1 && bi === -1) return a.localeCompare(b)
-    if (ai === -1) return 1
-    if (bi === -1) return -1
-    return ai - bi
-  })
+  const order = keys.length === 0 ? DEFAULT_ORDER : [
+    ...DEFAULT_ORDER.filter(key => keys.includes(key)),
+    ...keys.filter(key => !DEFAULT_ORDER.includes(key)).sort((a, b) => a.localeCompare(b)),
+  ]
 
   return (
-    <main className="abilities-page">
+    <div className="abilities-page">
       <h1>Навыки и способности</h1>
-      <div className="points-remaining">
-        Осталось очков: <strong>{remaining}</strong>
-      </div>
+      <div className="points-remaining">Осталось очков: <strong>{remaining}</strong></div>
       <div className="abilities-grid">
-        {keys.map(k => {
-          const info = abilitiesData[k] || { name: k, description: '', color: '#444', icon: '' }
-          const baseVal = base[k] || 0
-          const addVal = adds[k] || 0
+        {order.map(key => {
+          const info = abilitiesData[key] || { name: key, description: '', color: '#444', icon: '' }
           return (
-            <div className="ability-card" key={k} style={{ borderLeftColor: info.color }}>
+            <div className="ability-card" key={key} style={{ borderLeftColor: info.color }}>
               <div className="ability-header">
                 <div className="ability-name">
                   <span className="ability-icon" style={{ color: info.color }}>{info.icon}</span>
                   <span className="ability-name-text">{info.name}</span>
                 </div>
                 <div className="ability-controls">
-                  <span className="ability-current">{baseVal}</span>
-                  {addVal > 0 && <span className="ability-add">+{addVal}</span>}
-                  <button disabled={remaining <= 0} onClick={() => addPoint(k)}>+</button>
+                  <span className="ability-current">{base[key] || 0}</span>
+                  {adds[key] > 0 && <span className="ability-add">+{adds[key]}</span>}
+                  <button disabled={saving || remaining <= 0} aria-label={`Добавить очко: ${info.name}`} onClick={() => addPoint(key)}>+</button>
                 </div>
               </div>
               {info.description && <div className="ability-desc">{info.description}</div>}
@@ -122,8 +71,9 @@ export default function AbilitiesPage() {
         })}
       </div>
       <div className="save-row">
-        <button onClick={handleSave}>Сохранить распределение</button>
+        <button disabled={!draft || saving} onClick={handleSave}>Сохранить распределение</button>
+        {draft && <button disabled={saving} onClick={() => setDraft(null)}>Сбросить</button>}
       </div>
-    </main>
+    </div>
   )
 }

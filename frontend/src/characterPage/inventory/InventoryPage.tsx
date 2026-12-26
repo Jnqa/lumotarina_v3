@@ -1,173 +1,109 @@
-// Inventory now uses shared useCharacter hook
 import { useState } from 'react'
 import InventoryItem from './components/InventoryItem'
 import Modal from '../shared/Modal'
+import { useCharacterSheet } from '../hooks/characterSheetContext'
+import type { CharacterType, InventoryEntry } from '../hooks/useCharacter'
 import './InventoryPage.css'
-import useCharacter from '../hooks/useCharacter'
-import { useParams } from 'react-router-dom'
 
-type InventoryItemType = {
-  id: string
-  name: string
-  qty: number
-  description?: string
+const emptyItem = { name: '', qty: 1, description: '' }
+type ItemFields = typeof emptyItem
+type ItemDraft = { index: number; item: ItemFields; snapshot: CharacterType }
+
+function itemFields(item: string | InventoryEntry): ItemFields {
+  return typeof item === 'object' && item
+    ? { name: item.name || String(item), qty: item.qty ?? 1, description: item.description || '' }
+    : { ...emptyItem, name: String(item) }
 }
 
 export default function InventoryPage() {
-  const { userId, charId } = useParams<{ userId: string; charId: string }>()
-  const { character, loading, error, save, setCharacter } = useCharacter(userId, charId)
-  const [newName, setNewName] = useState('')
-  const [newQty, setNewQty] = useState(1)
-  const [newDesc, setNewDesc] = useState('')
-  
-  // Modal state
-  const [modalOpen, setModalOpen] = useState(false)
-  const [editingItem, setEditingItem] = useState<{ index: number; item: InventoryItemType } | null>(null)
-  const [editName, setEditName] = useState('')
-  const [editQty, setEditQty] = useState(1)
-  const [editDesc, setEditDesc] = useState('')
+  const { character, saving, save } = useCharacterSheet()
+  const [newItem, setNewItem] = useState(emptyItem)
+  const [editing, setEditing] = useState<ItemDraft | null>(null)
+  if (!character) return null
 
-  if (loading) return <div>Загрузка...</div>
-  if (error) return <div>{error}</div>
-  if (!character) return <div>Персонаж не найден</div>
-
-  const inventory: InventoryItemType[] = (character as any).inventory || []
+  const snapshot = character
+  const inventory = Array.isArray(snapshot.inventory) ? snapshot.inventory : []
 
   async function handleAdd() {
-    if (!newName) return
-    const item: InventoryItemType = { id: Date.now().toString(), name: newName, qty: Number(newQty) || 1, description: newDesc || '' }
-    const prev = inventory
-    const next = [...inventory, item]
-
-    // optimistic UI
-    setCharacter((c: any) => ({ ...(c || {}), inventory: next }))
+    if (!newItem.name) return
+    const item = { ...newItem, id: Date.now().toString(), qty: Number(newItem.qty) || 1 }
     try {
-      await save({ inventory: next })
-      setNewName('')
-      setNewQty(1)
-      setNewDesc('')
-    } catch (e) {
-      // revert on error
-      setCharacter((c: any) => ({ ...(c || {}), inventory: prev }))
-      alert('Ошибка сохранения инвентаря')
+      await save({ inventory: [...inventory, item] }, snapshot)
+      setNewItem(emptyItem)
+    } catch (error) {
+      alert(error instanceof Error ? error.message : 'Ошибка сохранения инвентаря')
     }
   }
 
-  function openEditModal(index: number, item: InventoryItemType) {
-    setEditingItem({ index, item })
-    setEditName(item.name)
-    setEditQty(item.qty)
-    setEditDesc(item.description || '')
-    setModalOpen(true)
-  }
+  async function updateItem(remove: boolean) {
+    if (!editing || (!remove && !editing.item.name)) return
+    if (remove && !window.confirm('Вы уверены, что хотите удалить этот предмет?')) return
 
-  function closeModal() {
-    setModalOpen(false)
-    setEditingItem(null)
-    setEditName('')
-    setEditQty(1)
-    setEditDesc('')
-  }
-
-  async function handleSaveEdit() {
-    if (!editingItem || !editName) return
-
-    const prev = inventory
-    const next = inventory.map((it, i) => 
-      i === editingItem.index 
-        ? { ...it, name: editName, qty: Number(editQty) || 1, description: editDesc || '' }
-        : it
-    )
-
-    setCharacter((c: any) => ({ ...(c || {}), inventory: next }))
+    const previous = editing.snapshot.inventory ?? []
+    const next = remove
+      ? previous.filter((_, index) => index !== editing.index)
+      : previous.map((item, index) => {
+        if (index !== editing.index) return item
+        const id = typeof item === 'object' && item ? item.id : `legacy-${index}`
+        return { ...(typeof item === 'object' ? item : {}), ...editing.item, id, qty: Number(editing.item.qty) || 1 }
+      })
     try {
-      await save({ inventory: next })
-      closeModal()
-    } catch (e) {
-      setCharacter((c: any) => ({ ...(c || {}), inventory: prev }))
-      alert('Ошибка сохранения')
-    }
-  }
-
-  async function handleDeleteFromModal() {
-    if (!editingItem) return
-    if (!window.confirm('Вы уверены, что хотите удалить этот предмет?')) return
-
-    const prev = inventory
-    const next = inventory.filter((_: any, i: number) => i !== editingItem.index)
-    setCharacter((c: any) => ({ ...(c || {}), inventory: next }))
-    try {
-      await save({ inventory: next })
-      closeModal()
-    } catch (e) {
-      setCharacter((c: any) => ({ ...(c || {}), inventory: prev }))
-      alert('Ошибка удаления')
+      await save({ inventory: next }, editing.snapshot)
+      setEditing(null)
+    } catch (error) {
+      alert(error instanceof Error ? error.message : 'Ошибка сохранения инвентаря')
     }
   }
 
   return (
-    <main className="inventory-page">
+    <div className="inventory-page">
       <h1>Инвентарь</h1>
-
       <ul>
-        {inventory.map((it: any, idx: number) => {
-          const isObj = it && typeof it === 'object'
-          const key = isObj ? (it.id || `item-${idx}`) : `legacy-${idx}`
-          const name = isObj ? (it.name || String(it)) : String(it)
-          const qty = isObj ? (it.qty ?? 1) : 1
-          const description = isObj ? (it.description || '') : ''
+        {inventory.map((entry, index) => {
+          const item = itemFields(entry)
+          const key = (typeof entry === 'object' && entry?.id) || `item-${index}`
           return (
-            <li key={key} onClick={() => openEditModal(idx, { id: key, name, qty, description })}>
-              <InventoryItem name={name} qty={qty} />
+            <li key={key}>
+              <button className="inventory-entry" onClick={() => setEditing({ index, item, snapshot })}>
+                <InventoryItem name={item.name} qty={item.qty} />
+              </button>
             </li>
           )
         })}
       </ul>
-
-      <div className="add-item">
-        <input placeholder="Название" value={newName} onChange={e => setNewName(e.target.value)} />
-        <input className="input-number" type="number" value={newQty} onChange={e => setNewQty(Number(e.target.value))} style={{ width: 80, marginLeft: 8 }} />
-        <button onClick={handleAdd} style={{ marginLeft: 8 }}>+</button>
-        <textarea 
-          className="add-item-desc"
-          placeholder="Описание (необязательно)"
-          value={newDesc}
-          onChange={e => setNewDesc(e.target.value)}
-          rows={2}
-        />
-      </div>
-
-      <Modal open={modalOpen} onClose={closeModal}>
-        <div className="item-edit-modal">
-          <h2>Редактирование предмета</h2>
-          <div className="modal-field">
-            <label>Название</label>
-            <input value={editName} onChange={e => setEditName(e.target.value)} />
+      <form className="add-item" onSubmit={event => { event.preventDefault(); void handleAdd() }}>
+        <input aria-label="Название предмета" placeholder="Название" disabled={saving}
+          value={newItem.name} onChange={event => setNewItem({ ...newItem, name: event.target.value })} />
+        <input aria-label="Количество предметов" type="number" disabled={saving}
+          value={newItem.qty} onChange={event => setNewItem({ ...newItem, qty: Number(event.target.value) })} />
+        <button aria-label="Добавить предмет" type="submit" disabled={saving}>+</button>
+        <textarea className="add-item-desc" aria-label="Описание предмета" placeholder="Описание (необязательно)"
+          disabled={saving} value={newItem.description} rows={2}
+          onChange={event => setNewItem({ ...newItem, description: event.target.value })} />
+      </form>
+      <Modal open={Boolean(editing)} onClose={() => { if (!saving) setEditing(null) }}>
+        {editing && (
+          <div className="item-edit-modal">
+            <h2>Редактирование предмета</h2>
+            <label className="modal-field">Название
+              <input disabled={saving} value={editing.item.name}
+                onChange={event => setEditing({ ...editing, item: { ...editing.item, name: event.target.value } })} />
+            </label>
+            <label className="modal-field">Количество
+              <input disabled={saving} type="number" value={editing.item.qty}
+                onChange={event => setEditing({ ...editing, item: { ...editing.item, qty: Number(event.target.value) } })} />
+            </label>
+            <label className="modal-field">Описание
+              <textarea disabled={saving} value={editing.item.description} rows={3}
+                onChange={event => setEditing({ ...editing, item: { ...editing.item, description: event.target.value } })} />
+            </label>
+            <div className="modal-actions">
+              <button className="btn-delete" disabled={saving} onClick={() => void updateItem(true)}>Удалить</button>
+              <button className="btn-save" disabled={saving} onClick={() => void updateItem(false)}>Сохранить</button>
+            </div>
           </div>
-          <div className="modal-field modal-field-qty">
-            <label>Количество</label>
-            <input 
-              type="number" 
-              value={editQty} 
-              onChange={e => setEditQty(Number(e.target.value))}
-              className="input-number"
-            />
-          </div>
-          <div className="modal-field">
-            <label>Описание</label>
-            <textarea 
-              value={editDesc} 
-              onChange={e => setEditDesc(e.target.value)}
-              placeholder="Описание предмета..."
-              rows={3}
-            />
-          </div>
-          <div className="modal-actions">
-            <button className="btn-delete" onClick={handleDeleteFromModal}>Удалить</button>
-            <button className="btn-save" onClick={handleSaveEdit}>Сохранить</button>
-          </div>
-        </div>
+        )}
       </Modal>
-    </main>
+    </div>
   )
 }

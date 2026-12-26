@@ -50,6 +50,14 @@ async function fetchWikiJson(path, res) {
   }
 }
 
+async function readWikiCatalog() {
+  const response = await fetch(`${S3_BASE_URL}${S3_WIKI_PATH}/index.json`, { timeout: 5000 });
+  if (!response.ok) throw new Error(`S3 returned ${response.status}`);
+  const catalog = await response.json();
+  if (!Array.isArray(catalog?.pages)) throw new Error('Invalid wiki catalog');
+  return catalog.pages;
+}
+
 /** GET /get-lore/wiki */
 router.get('/wiki', (req, res) => fetchWikiJson('index.json', res));
 
@@ -223,3 +231,4 @@ router.get('/rewind', async (req, res) => {
 });
 
 module.exports = router;
+module.exports.readWikiCatalog = readWikiCatalog;

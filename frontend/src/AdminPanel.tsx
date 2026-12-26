@@ -1,33 +1,29 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import './AdminPanel.css';
 import Users from './adminPanel/Users';
 import Characters from './adminPanel/Characters';
 import UserCreation from './adminPanel/AlternativeAuth';
 
-const BACKEND_URL = (() => {
-  try {
-    // @ts-ignore
-    if (typeof window !== 'undefined' && (window as any).__RUNTIME__ && (window as any).__RUNTIME__.VITE_API_BASE) {
-      // @ts-ignore
-      return (window as any).__RUNTIME__.VITE_API_BASE;
-    }
-  } catch (e) {}
-  return (import.meta as any).env?.VITE_API_BASE || 'http://localhost:3111';
-})();
+import { adminApiBase } from './adminPanel/api';
+
+const tabs = [
+  { id: 'users', label: 'Пользователи' },
+  { id: 'characters', label: 'Персонажи' },
+  { id: 'auth', label: 'Создать пользователя' },
+] as const;
 
 export default function AdminPanel() {
   const [password, setPassword] = useState('');
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [error, setError] = useState('');
   const [currentTab, setCurrentTab] = useState<'users' | 'characters' | 'auth'>('users');
-  const navigate = useNavigate();
 
   const handlePasswordSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     try {
-      const res = await fetch(`${BACKEND_URL}/admin/verify-password`, {
+      const res = await fetch(`${adminApiBase}/admin/verify-password`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ password })
@@ -36,68 +32,65 @@ export default function AdminPanel() {
       if (data.success) {
         setIsAuthenticated(true);
       } else {
-        setError(data.error || 'Invalid password');
+        setError(data.error || 'Неверный пароль');
       }
-    } catch (e) {
-      setError('Connection error');
+    } catch {
+      setError('Ошибка соединения');
     }
   };
 
   if (!isAuthenticated) {
     return (
-      <div className="admin-login">
-        <div className="admin-login-box">
-          <h1>Admin Panel</h1>
+      <main className="admin-panel admin-login" lang="ru">
+        <section className="admin-surface admin-login-box">
+          <Link className="admin-home" to="/">← На главную</Link>
+          <h1>Админ-панель</h1>
           <form onSubmit={handlePasswordSubmit}>
+            <label htmlFor="admin-password">Пароль администратора</label>
             <input
+              id="admin-password"
               type="password"
-              placeholder="Admin Password"
+              autoComplete="current-password"
               value={password}
               onChange={e => setPassword(e.target.value)}
             />
-            <button type="submit">Login</button>
+            <button className="admin-button admin-primary" type="submit">Войти</button>
           </form>
-          {error && <div className="error">{error}</div>}
-        </div>
-         <button className="admin-home-float" onClick={() => navigate('/')}>🏠</button>
-      </div>
+          {error && <p className="admin-error" role="alert">{error}</p>}
+        </section>
+      </main>
     );
   }
 
   return (
-    <div className="admin-panel">
-      <div className="admin-header">
-        <h1>Admin Panel</h1>
-        <button className="logout-btn" onClick={() => setIsAuthenticated(false)}>Logout</button>
-      </div>
-
-      <div className="admin-tabs">
-        <button
-          className={`tab-btn ${currentTab === 'users' ? 'active' : ''}`}
-          onClick={() => setCurrentTab('users')}
-        >
-          Users
+    <div className="admin-panel" lang="ru">
+      <header className="admin-header">
+        <div>
+          <Link className="admin-home" to="/">← На главную</Link>
+          <h1>Админ-панель</h1>
+        </div>
+        <button className="admin-button" type="button" onClick={() => setIsAuthenticated(false)}>
+          Выйти
         </button>
-        <button
-          className={`tab-btn ${currentTab === 'characters' ? 'active' : ''}`}
-          onClick={() => setCurrentTab('characters')}
-        >
-          Characters
-        </button>
-        <button
-          className={`tab-btn ${currentTab === 'auth' ? 'active' : ''}`}
-          onClick={() => setCurrentTab('auth')}
-        >
-          Create User
-        </button>
-      </div>
-
-      <div className="admin-content">
+      </header>
+      <nav className="admin-tabs" aria-label="Разделы админ-панели">
+        {tabs.map(({ id, label }) => (
+          <button
+            key={id}
+            type="button"
+            className="admin-tab"
+            aria-current={currentTab === id ? 'true' : undefined}
+            onClick={() => setCurrentTab(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
+      <main className="admin-surface admin-content">
         {currentTab === 'users' && <Users password={password} />}
         {currentTab === 'characters' && <Characters />}
         {currentTab === 'auth' && <UserCreation password={password} />}
-      </div>
-      <button className="admin-home-float" onClick={() => navigate('/')}>🏠</button>
+      </main>
     </div>
   );
 }
