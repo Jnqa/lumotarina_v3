@@ -9,6 +9,8 @@ const S3_PREFIX = 'lore/stories';
 const WIKI_PREFIX = 'lore/wiki';
 const WIKI_TYPE_FOLDERS = { home: 'home', character: 'characters', city: 'poi', building: 'buildings', clipping: 'clippings', timeline: 'timeline' };
 const BOOK_FOLDER_MAP = { 'judy-liu-stories': 'Judy_Lu' };
+const BOOKS_LIST_KEY = `${S3_PREFIX}/books_list.json`;
+const STORY_FORMATS = new Set(['book', 'novella', 'short-story']);
 
 function parseAllowedEditors() {
   const raw = process.env.EDITOR_USERS || process.env.LORE_EDITOR_USERS || '';
@@ -145,9 +147,44 @@ router.post('/wiki/pages', async (req, res) => {
 router.get('/books', async (req, res) => {
   try {
     const s3 = createS3Client();
-    const data = JSON.parse(await readObject(s3, `${S3_PREFIX}/books_list.json`));
+    const data = JSON.parse(await readObject(s3, BOOKS_LIST_KEY));
     res.json({ success: true, books: data.books || [] });
   } catch (error) { sendError(res, error); }
+});
+
+router.put('/books/:bookId/format', async (req, res) => {
+  try {
+    const bookId = validateSegment(req.params.bookId, 'book id');
+    const { format } = req.body || {};
+    if (format !== null && !STORY_FORMATS.has(format)) {
+      return res.status(400).json({ success: false, error: 'Выберите допустимый формат произведения' });
+    }
+
+    const s3 = createS3Client();
+    const snapshot = await s3.send(new GetObjectCommand({ Bucket: S3_BUCKET, Key: BOOKS_LIST_KEY }));
+    const catalog = JSON.parse(await snapshot.Body.transformToString('utf-8'));
+    const entry = catalog.books.find(book => book.id === bookId);
+    if (!entry) return res.status(404).json({ success: false, error: 'Произведение не найдено в каталоге' });
+    if ((entry.format ?? null) === format) return res.json({ success: true, format });
+
+    if (!snapshot.ETag) throw new Error('Missing catalog ETag');
+    if (format === null) delete entry.format;
+    else entry.format = format;
+
+    await s3.send(new PutObjectCommand({
+      Bucket: S3_BUCKET,
+      Key: BOOKS_LIST_KEY,
+      IfMatch: snapshot.ETag,
+      Body: utf8Buffer(JSON.stringify(catalog, null, 2)),
+      ContentType: 'application/json; charset=utf-8',
+    }));
+    res.json({ success: true, format });
+  } catch (error) {
+    if ([409, 412].includes(error.$metadata?.httpStatusCode)) {
+      return res.status(409).json({ success: false, error: 'Каталог изменился во время сохранения. Повторите попытку.' });
+    }
+    sendError(res, error);
+  }
 });
 
 router.get('/books/:bookId', async (req, res) => {

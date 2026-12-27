@@ -1,186 +1,168 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { getCharacterApiBase } from '../characterPage/hooks/useCharacter'
+import type { CharacterType } from '../characterPage/hooks/useCharacter'
+import { makeQuest } from '../characterPage/quests/makeQuest'
 import { writeCharacter } from '../utils/characterWrite'
-import { useEffect, useState } from 'react';
-import './dm.css';
-import CharacterCard from './components/CharacterCard';
-import EditModal from './components/EditModal';
-import QuickModal from './components/QuickModal';
+import CharacterCard from './components/CharacterCard'
+import QuickModal from './components/QuickModal'
+import { masterSheetPath, memberKey, useDMRoom } from './roomState'
+import type { RoomFilter, RoomMember } from './roomState'
+import './dm.css'
 
-function resolveApiBase(){
-  try{ if ((window as any).__RUNTIME__ && (window as any).__RUNTIME__.VITE_API_BASE) return (window as any).__RUNTIME__.VITE_API_BASE; }catch(e){}
-  return (import.meta as any).env?.VITE_API_BASE || 'http://localhost:3111';
-}
+type AvailableCharacter = RoomMember & { ownerDisplayName?: string; picture?: string }
 
-export default function DM(){
-  const [API_BASE] = useState<string>(resolveApiBase());
-  const [allCharacters, setAllCharacters] = useState<Array<any>>([]);
-  const [lobby, setLobby] = useState<Array<any>>(()=>{ try{ return JSON.parse(localStorage.getItem('dm_lobby')||'[]'); }catch(e){ return []; } });
-  const [editing, setEditing] = useState<any|null>(null);
-  const [showAvailable, setShowAvailable] = useState(false);
-  const [showQuick, setShowQuick] = useState(false);
+export default function DM() {
+  const room = useDMRoom()!
+  const { members, setMembers, filter, position, setPosition } = room
+  const api = getCharacterApiBase()
+  const [characters, setCharacters] = useState<AvailableCharacter[]>([])
+  const [sheets, setSheets] = useState<Record<string, CharacterType>>({})
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [showAvailable, setShowAvailable] = useState(false)
+  const [showQuick, setShowQuick] = useState(false)
+  const [refresh, setRefresh] = useState(0)
+  const cards = useRef<HTMLDivElement>(null)
+  const filterControl = useRef<HTMLSelectElement>(null)
+  const restored = useRef(false)
 
-  // enrich lobby on mount: fetch full char data for items missing hp/level
-  useEffect(()=>{
-    (async ()=>{
-      if (!lobby || lobby.length===0) return;
-      let changed = false;
-      const updated = await Promise.all(lobby.map(async (entry:any)=>{
-        const full = await fetchFullCharacter(entry.ownerId, entry.charId).catch(()=>null);
-        if (full) { changed = true; return { ...entry, ...full }; }
-        return entry;
-      }));
-      if (changed) saveLobby(updated);
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-    })();
-  }, []);
-
-  useEffect(()=>{ loadAllCharacters(); }, [API_BASE]);
-
-  async function loadAllCharacters(){
-    try{
-      const r = await fetch(`${API_BASE}/characters/list`);
-      if (!r.ok) return setAllCharacters([]);
-      const j = await r.json();
-      setAllCharacters(Array.isArray(j)?j:[]);
-    }catch(e){ console.warn('loadAllCharacters', e); setAllCharacters([]); }
-  }
-
-  async function fetchFullCharacter(ownerId:string, charId:string){
-    try{
-      const resp = await fetch(`${API_BASE}/characters/user/${encodeURIComponent(ownerId)}/${encodeURIComponent(charId)}`);
-      if (!resp.ok) return null;
-      const data = await resp.json();
-      return data;
-    }catch(e){ console.warn('fetchFullCharacter', e); return null; }
-  }
-
-  function saveLobby(next:Array<any>){
-    setLobby(next);
-    try{ localStorage.setItem('dm_lobby', JSON.stringify(next)); }catch(e){}
-  }
-
-  // (removed unused toggleInLobby) - adding is handled inline where needed
-
-  async function handleSaveEdited(updated:any){
-    try {
-      const url = API_BASE + '/characters/user/' + encodeURIComponent(updated.ownerId) + '/' + encodeURIComponent(updated.charId);
-      const response = await writeCharacter(url, 'PUT', updated._revision, updated);
-      if (!response.ok) {
-        if (![404, 409, 428].includes(response.status)) alert('Ошибка сохранения HTTP ' + response.status);
-        return;
-      }
-      const { _revision } = await response.json();
-      const merge = (p: any) => p.ownerId === updated.ownerId && p.charId === updated.charId
-        ? { ...p, ...updated, _revision } : p;
-      setAllCharacters(prev => prev.map(merge));
-      saveLobby(lobby.map(merge));
-      setEditing(null);
-    } catch { alert('Ошибка соединения при сохранении'); }
-  }
-
-  async function handleCreateQuest(quest: { title: string; description: string; type: 'team' | 'private' }, character?: any) {
-    const questId = Date.now().toString();
-    const newQuest = { id: questId, ...quest, status: false };
-
-    let charactersToUpdate = [];
-    if (quest.type === 'team') {
-      // Team quest for all in lobby
-      charactersToUpdate = lobby;
-    } else if (character) {
-      // Private quest for specific character
-      charactersToUpdate = [character];
-    } else {
-      // Fallback to all if no character specified
-      charactersToUpdate = lobby;
-    }
-
-    for (const c of charactersToUpdate) {
+  useEffect(() => {
+    const request = new AbortController()
+    async function load() {
       try {
-        const quests = [...(c.quests || []), newQuest];
-        const url = API_BASE + '/characters/user/' + encodeURIComponent(c.ownerId) + '/' + encodeURIComponent(c.charId);
-        const response = await writeCharacter(url, 'PUT', c._revision, { quests });
-        if (!response.ok) {
-          if (![404, 409, 428].includes(response.status)) alert('Ошибка записи задания HTTP ' + response.status);
-          continue;
+        const response = await fetch(`${api}/characters/list`, { credentials: 'include', signal: request.signal })
+        if (!response.ok) throw new Error('Не удалось загрузить список персонажей.')
+        const data: AvailableCharacter[] = await response.json()
+        if (!request.signal.aborted) setCharacters(data)
+      } catch (cause) {
+        if (!request.signal.aborted) {
+          setCharacters([])
+          setError(cause instanceof Error ? cause.message : 'Не удалось загрузить список персонажей.')
         }
-        const { _revision } = await response.json();
-        const merge = (p: any) => p.ownerId === c.ownerId && p.charId === c.charId
-          ? { ...p, quests, _revision } : p;
-        setLobby(prev => {
-          const next = prev.map(merge);
-          try { localStorage.setItem('dm_lobby', JSON.stringify(next)); } catch { /* storage unavailable */ }
-          return next;
-        });
-        setAllCharacters(prev => prev.map(merge));
-      } catch { alert('Ошибка соединения при сохранении задания'); }
+      }
     }
+    void load()
+    return () => request.abort()
+  }, [api, refresh])
+
+  useEffect(() => {
+    const request = new AbortController()
+    async function load() {
+      const entries = await Promise.all(members.map(async member => {
+        const key = memberKey(member)
+        try {
+          const response = await fetch(`${api}/characters/user/${key}`, { credentials: 'include', signal: request.signal })
+          if (response.ok) return [key, await response.json()] as const
+        } catch { /* Other participants may still be available. */ }
+        return null
+      }))
+      if (request.signal.aborted) return
+      setSheets(Object.fromEntries(entries.flatMap(entry => entry ? [entry] : [])))
+      setLoading(false)
+    }
+    void load()
+    return () => request.abort()
+  }, [api, members, refresh])
+
+  useLayoutEffect(() => {
+    if (loading || restored.current || !position) return
+    restored.current = true
+    const card = Array.from(cards.current?.children ?? []).find(element => element.getAttribute('data-member') === position.key)
+    const link = card?.querySelector<HTMLAnchorElement>('a[data-open-sheet]')
+    if (card && link) {
+      link.focus({ preventScroll: true })
+      const top = window.scrollY + card.getBoundingClientRect().top - position.top
+      window.scrollTo({ top, behavior: 'instant' })
+    } else {
+      filterControl.current?.focus({ preventScroll: true })
+      window.scrollTo({ top: position.scroll, behavior: 'instant' })
+    }
+  }, [loading, position])
+
+  function rememberPosition(member: RoomMember, card: HTMLElement | null) {
+    setPosition({ key: card ? memberKey(member) : '', top: card?.getBoundingClientRect().top ?? 0, scroll: window.scrollY })
   }
 
-  return (
-    <div className="dm-root">
-      <header className="dm-header">
-        <h2>DM Room</h2>
-        <div className="dm-actions">
-          <button className="dm-btn" onClick={() => window.history.back()}>← Назад</button>
-          <button onClick={()=> setShowQuick(true)} className="dm-btn">✨</button>
-          <button onClick={()=> setShowAvailable(true)} className="dm-btn">👥</button>
-          <button onClick={()=> loadAllCharacters()} className="dm-btn">🔁</button>
-        </div>
-      </header>
-      <main className="dm-container">
-        <section className="dm-panel">
-          <div className="quick-btn"></div>
-          <div className="dm-grid">
-            {lobby.map((c:any)=> (
-              <CharacterCard key={`${c.ownerId}::${c.charId}`} entry={c} onEdit={() => setEditing(c)} onToggle={async ()=> { /* remove */ saveLobby(lobby.filter((x:any)=> !(x.ownerId===c.ownerId && x.charId===c.charId))); }} />
-            ))}
-            {(!lobby || lobby.length===0) && <div className="dm-empty">No characters selected</div>}
-          </div>
-        </section>
-      </main>
+  function toggleMember(character: AvailableCharacter) {
+    const key = memberKey(character)
+    const inRoom = members.some(member => memberKey(member) === key)
+    setMembers(inRoom ? members.filter(member => memberKey(member) !== key) : [...members, {
+      ownerId: character.ownerId, charId: character.charId, name: character.name,
+    }])
+  }
 
-      {showAvailable && (
-        <div className="modal-overlay-x" onClick={() => setShowAvailable(false)}>
-          <div className="modal-available" onClick={(e)=> e.stopPropagation()}>
-            <h3>Available Characters</h3>
-            <div style={{maxHeight:380,overflow:'auto',display:'flex',flexDirection:'column',gap:8}}>
-              {allCharacters.map((c:any)=> {
-                const inSet = !!lobby.find((x:any)=> x.ownerId===c.ownerId && x.charId===c.charId);
-                return (
-                  <div key={`${c.ownerId}::${c.charId}`} style={{display:'flex',alignItems:'center',gap:12,padding:8,borderRadius:8,background:'transparent'}}>
-                    <img
-                      src={c.picture||''}
-                      alt="pic"
-                      style={{width:56,height:56,objectFit:'cover',borderRadius:8,background:'#222',cursor:'pointer'}}
-                    />
-                    <div style={{flex:1}}>
-                      <div style={{fontWeight:700,color:'var(--accent)'}}>{c.name||c.title||'Unnamed'}</div>
-                      <div style={{fontSize:12,color:'var(--muted)'}}>{c.ownerDisplayName || c.ownerId}</div>
-                    </div>
-                    <div style={{display:'flex',gap:8}}>
-                      <button className={inSet? 'dm-btn active' : 'dm-btn'} onClick={async ()=> {
-                        if (inSet){
-                          // remove from lobby
-                          saveLobby(lobby.filter((x:any)=> !(x.ownerId===c.ownerId && x.charId===c.charId)));
-                        } else {
-                          const full = await fetchFullCharacter(c.ownerId, c.charId).catch(()=>null);
-                          saveLobby([...lobby, full?{...c,...full}:c]);
-                        }
-                      }}>{inSet? 'Remove' : 'Add'}</button>
-                      <button className="dm-btn" onClick={()=> setEditing(c)}>Edit</button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-            <div style={{display:'flex',justifyContent:'flex-end',marginTop:12}}>
-              <button className="save-btn" onClick={()=> setShowAvailable(false)}>Close</button>
-            </div>
-          </div>
-        </div>
-      )}
+  async function handleCreateQuest(input: { title: string; description: string }) {
+    if (!members.length) throw new Error('Добавьте участников в комнату.')
+    const quest = makeQuest({ ...input, type: 'team' })
+    const failures: string[] = []
+    for (const member of members) {
+      const key = memberKey(member)
+      const character = sheets[key]
+      if (!character) {
+        failures.push(member.name)
+        continue
+      }
+      try {
+        const quests = [...(character.quests || []), quest]
+        const response = await writeCharacter(`${api}/characters/user/${key}`, 'PUT', character._revision, { quests })
+        if (!response.ok) throw new Error('Не удалось записать квест.')
+        const { _revision } = await response.json()
+        setSheets(previous => ({ ...previous, [key]: { ...character, quests, _revision } }))
+      } catch {
+        failures.push(member.name)
+      }
+    }
+    if (failures.length) throw new Error(`Проверьте квесты команды. Запись не подтверждена для: ${failures.join(', ')}.`)
+  }
 
-      {showQuick && <QuickModal apiBase={API_BASE} onClose={() => setShowQuick(false)} onCreateQuest={handleCreateQuest} />}
-      {editing && <EditModal character={editing} onClose={() => setEditing(null)} onSave={handleSaveEdited} onCreateQuest={handleCreateQuest} />}
-    </div>
-  );
+  const visible = members.filter(member => {
+    const sheet = sheets[memberKey(member)]
+    const max = sheet?.totalMaxHP ?? sheet?.hpMax
+    return filter === 'all' || (max !== undefined && sheet?.hp !== undefined && sheet.hp < max)
+  })
+
+  return <div className="dm-root">
+    <header className="dm-header">
+      <h1>Комната Мастера</h1>
+      <div className="dm-actions">
+        <Link className="dm-btn" to="/">← Назад</Link>
+        <button className="dm-btn" onClick={() => setShowQuick(true)}>Магия</button>
+        <button className="dm-btn" onClick={() => setShowAvailable(true)}>Участники</button>
+        <button className="dm-btn" disabled={loading} onClick={() => { setError(''); setLoading(true); setRefresh(value => value + 1) }}>Обновить</button>
+      </div>
+    </header>
+    <main className="dm-container">
+      <div className="dm-list-heading">
+        <h2>Персонажи</h2>
+        <label>Показать <select ref={filterControl} value={filter} onChange={event => room.setFilter(event.target.value as RoomFilter)}>
+          <option value="all">Всех</option>
+          <option value="hurt">С неполным HP</option>
+        </select></label>
+      </div>
+      {error && <p role="alert">{error}</p>}
+      {loading && <p role="status">Загружаем персонажей…</p>}
+      <div className="dm-grid" ref={cards}>
+        {visible.map(member => <CharacterCard key={memberKey(member)} member={member} sheet={sheets[memberKey(member)]}
+          onOpen={card => rememberPosition(member, card)} />)}
+      </div>
+      {!loading && !visible.length && <p className="dm-empty">{members.length ? 'Нет персонажей с неполным HP.' : 'Добавьте персонажей через «Участники».'}</p>}
+    </main>
+    {showAvailable && <div className="dm-modal-backdrop" onClick={() => setShowAvailable(false)}>
+      <section className="dm-participants" role="dialog" aria-modal="true" aria-label="Участники" onClick={event => event.stopPropagation()}>
+        <div className="dm-list-heading"><h2>Участники</h2><button className="dm-btn" onClick={() => setShowAvailable(false)}>Закрыть</button></div>
+        <ul>{characters.map(character => {
+          const inRoom = members.some(member => memberKey(member) === memberKey(character))
+          return <li key={memberKey(character)}>
+            <div><strong>{character.name}</strong><br /><small>{character.ownerDisplayName}</small></div>
+            <div className="dm-actions">
+              <button className="dm-btn" aria-label={`${inRoom ? 'Убрать' : 'Добавить'}: ${character.name}`} onClick={() => toggleMember(character)}>{inRoom ? 'Убрать' : 'Добавить'}</button>
+              <Link className="dm-btn" to={masterSheetPath(character)} onClick={() => rememberPosition(character, null)}>Лист</Link>
+            </div>
+          </li>
+        })}</ul>
+      </section>
+    </div>}
+    {showQuick && <QuickModal apiBase={api} onClose={() => setShowQuick(false)} onCreateQuest={handleCreateQuest} />}
+  </div>
 }

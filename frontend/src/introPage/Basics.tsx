@@ -222,7 +222,7 @@ const chapters = [
   },
   {
     title: 'Трюки',
-    art: '/home/23.webp',
+    art: '/intro/tricks.webp',
     body: <>
       <p>Можно использовать сколько угодно раз.</p>
         <ul className="left-align-list">
@@ -248,7 +248,7 @@ const chapters = [
   },
   {
     title: 'Сверхприёмы',
-    art: '/home/19.webp',
+    art: '/intro/ultimates.webp',
     body: <>
       <p>
         Самые мощные способности.
@@ -263,7 +263,7 @@ const chapters = [
   },
   {
     title: 'Пассивки и черты',
-    art: '/home/17.webp',
+    art: '/intro/passives.webp',
     body: <>
       <p>
         Постоянные способности, действующие всегда.

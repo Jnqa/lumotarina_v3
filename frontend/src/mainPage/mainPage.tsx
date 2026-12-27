@@ -82,7 +82,7 @@ async function checkSessionAndGetUser() {
     });
     if (res.ok) {
       const data = await res.json();
-      return data.success ? data.user : null;
+      return data.success ? data : null;
     }
   } catch (e) {}
   return null;
@@ -99,6 +99,7 @@ export default function MainPage() {
   const [user, setUser] = useState<{ displayName?: string; color?: string; profilePicture?: string } | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [isMaster, setIsMaster] = useState<boolean>(false);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [sessionUser, setSessionUser] = useState<any>(null);
   const [loaderProgress, setLoaderProgress] = useState(0);
   const [loaderVisible, setLoaderVisible] = useState(true);
@@ -144,9 +145,12 @@ export default function MainPage() {
     let mounted = true;
 
     setSessionReady(false);
-    checkSessionAndGetUser().then(u => {
+    checkSessionAndGetUser().then(session => {
       if (!mounted) return;
+      const u = session?.user;
       setSessionUser(u?.tgId ? u : null);
+      setIsMaster(Boolean(session?.isMaster));
+      setIsAdmin(Boolean(session?.isAdmin));
       setSessionReady(true);
     });
 
@@ -203,12 +207,6 @@ export default function MainPage() {
       })
       .catch(() => setCharacters([]));
 
-    try {
-      fetch(`${API_BASE}/auth/is_master/${encodeURIComponent(sessionUser.tgId)}`, { credentials: 'include' })
-        .then(res => res.ok ? res.json() : { isMaster: false })
-        .then(json => setIsMaster(!!(json?.isMaster)))
-        .catch(() => setIsMaster(false));
-    } catch { setIsMaster(false); }
   }, [sessionUser?.tgId]);
 
   // Закрытие меню при клике вне
@@ -348,7 +346,7 @@ export default function MainPage() {
               </button>
             )}
 
-            {isLoggedIn && isMaster && (
+            {isLoggedIn && (isMaster || isAdmin) && (
               <button className="action-btn master-btn" onClick={() => { setShowRoomConfirm(false); nav('/dm'); }}>
                 <div className="action-icon"><IconMask /></div>
                 <span className="action-btn-label">Комната мастера</span>

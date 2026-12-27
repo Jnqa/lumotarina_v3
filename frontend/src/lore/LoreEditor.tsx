@@ -1,12 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
+import { getStoryFormat, storyFormats, type BookInfo, type StoryFormat } from './types';
 import './LoreEditor.css';
 
-const API_BASE = (() => {
-  const runtime = (window as any).__RUNTIME__;
-  return runtime?.VITE_API_BASE || (import.meta as any).env?.VITE_API_BASE || 'http://localhost:3111';
-})();
+const runtime = (window as Window & { __RUNTIME__?: { VITE_API_BASE?: string } }).__RUNTIME__;
+const API_BASE = runtime?.VITE_API_BASE || import.meta.env.VITE_API_BASE || 'http://localhost:3111';
 
-type BookInfo = { id: string; title: string; chaptersCount?: number };
 type Chapter = { id: string; title: string; url?: string | null; raw?: string };
 type Book = { chapters: Chapter[] };
 type EditorMode = 'editor' | 'dialogs' | 'preview' | 'raw';
@@ -234,6 +232,31 @@ export default function LoreEditor() {
   const [newChapter, setNewChapter] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   const [newFileName, setNewFileName] = useState('chapter-new.md');
+  const [formatDraft, setFormatDraft] = useState<StoryFormat | '' | null>(null);
+  const [formatSaving, setFormatSaving] = useState(false);
+  const [formatFeedback, setFormatFeedback] = useState<{ text: string; error?: boolean } | null>(null);
+
+  const savedFormat = getStoryFormat(books.find(item => item.id === bookId)?.format)?.value ?? '';
+  const selectedFormat = formatDraft ?? savedFormat;
+
+  async function saveFormat() {
+    setFormatSaving(true);
+    setFormatFeedback(null);
+    try {
+      const format: StoryFormat | null = selectedFormat || null;
+      await request(`/lore-editor/books/${encodeURIComponent(bookId)}/format`, {
+        method: 'PUT',
+        body: JSON.stringify({ format }),
+      });
+      setBooks(current => current.map(item => item.id === bookId ? { ...item, format: format ?? undefined } : item));
+      setFormatDraft(null);
+      setFormatFeedback({ text: 'Формат сохранён' });
+    } catch (error) {
+      setFormatFeedback({ text: (error as Error).message, error: true });
+    } finally {
+      setFormatSaving(false);
+    }
+  }
 
   useEffect(() => {
     request('/lore-editor/books').then(data => {
@@ -310,7 +333,26 @@ export default function LoreEditor() {
     {error && <div className="lore-editor__error">{error}</div>}
     <div className="lore-editor__workspace">
       <aside className="lore-editor__sidebar">
-        <label>Книга<select value={bookId} onChange={event => setBookId(event.target.value)}>{books.map(bookItem => <option key={bookItem.id} value={bookItem.id}>{bookItem.title}</option>)}</select></label>
+        <label>Произведение<select value={bookId} disabled={formatSaving} onChange={event => {
+          setBookId(event.target.value);
+          setFormatDraft(null);
+          setFormatFeedback(null);
+        }}>{books.map(bookItem => <option key={bookItem.id} value={bookItem.id}>{bookItem.title}</option>)}</select></label>
+        {bookId && <div className="lore-editor__story-format">
+          <label>Формат произведения
+            <select value={selectedFormat} disabled={formatSaving} onChange={event => {
+              setFormatDraft(getStoryFormat(event.target.value)?.value ?? '');
+              setFormatFeedback(null);
+            }}>
+              <option value="">Без формата</option>
+              {storyFormats.map(format => <option key={format.value} value={format.value}>{format.label}</option>)}
+            </select>
+          </label>
+          <button type="button" disabled={formatSaving || selectedFormat === savedFormat} onClick={saveFormat}>
+            {formatSaving ? 'Сохранение…' : 'Сохранить формат'}
+          </button>
+          {formatFeedback && <p role={formatFeedback.error ? 'alert' : 'status'}>{formatFeedback.text}</p>}
+        </div>}
         <div className="lore-editor__chapter-head"><strong>Главы</strong><button title="Создать новую главу" onClick={() => { setNewChapter(true); setChapterId(''); setContent(''); setMetadata({ ...EMPTY_METADATA }); setMode('editor'); }}>+</button></div>
         {book?.chapters?.map(chapter => <button key={chapter.id || chapter.url} className={chapterId === (chapter.id || chapter.url) && !newChapter ? 'active' : ''} onClick={() => { setNewChapter(false); setChapterId(chapter.id || chapter.url || ''); }}>{chapter.title || chapter.id}</button>)}
       </aside>

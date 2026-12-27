@@ -8,7 +8,7 @@ import { showToast } from '../../utils/toast'
 import './NotesPage.css'
 
 export default function NotesPage() {
-  const { character, saving, save, url } = useCharacterSheet()
+  const { character, saving, save, url, base, canWriteNote } = useCharacterSheet()
   const [draft, setDraft] = useState<{ text: string; snapshot: CharacterType } | null>(null)
   if (!character) return null
   const snapshot = character
@@ -32,21 +32,23 @@ export default function NotesPage() {
     <div className="notes-page">
       <div className="notes-header">
         <h1>Заметки</h1>
-        <Link className="btn-back" to="character" aria-label="К карточке персонажа">×</Link>
+        <Link className="btn-back" to={`${base}/character`} aria-label="К карточке персонажа">×</Link>
       </div>
       <div className="notes-container">
-        {snapshot._revision && <DraftRecovery notes storageKey={draftKey(`${url}/note`)} current={{ note: noteText }} apply={fields => updateNote(String(fields.note))} />}
+        {!canWriteNote && <p>Только чтение</p>}
+        {canWriteNote && snapshot._revision && <DraftRecovery notes storageKey={draftKey(`${url}/note`)} current={{ note: noteText }} apply={fields => updateNote(String(fields.note))} />}
         <textarea
           className="notes-textarea"
           aria-label="Текст заметки"
           value={noteText}
           disabled={saving}
+          readOnly={!canWriteNote}
           onChange={event => updateNote(event.target.value)}
           placeholder="Запишите свои подвиги здесь..."
         />
-        <button className="btn-save" onClick={saveNote} disabled={saving}>
+        {canWriteNote && <button className="btn-save" onClick={saveNote} disabled={saving}>
           Запечатать запись
-        </button>
+        </button>}
       </div>
     </div>
   )

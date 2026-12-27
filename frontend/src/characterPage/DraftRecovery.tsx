@@ -2,16 +2,18 @@ import { useState } from 'react'
 import { readDraft } from '../utils/characterWrite'
 
 const labels: Record<string,string> = {
-  name:'Имя', hp:'Здоровье', story:'История', avatar:'Портрет', note:'Заметка'
+  name:'Имя', hp:'Здоровье', story:'История', avatar:'Портрет', note:'Заметка',
+  level:'Уровень', status:'Состояние', abilityPoints:'Очки способностей', skillpoints:'Очки навыков',
 }
 
-export default function DraftRecovery({storageKey, current, apply, notes = false}: {
+export default function DraftRecovery({storageKey, current, apply, notes = false, master = false}: {
   storageKey: string
   current: Record<string,unknown>
   apply: (changes: Record<string,string | number>) => void
   notes?: boolean
+  master?: boolean
 }) {
-  const [fields, setFields] = useState(() => readDraft(storageKey, notes))
+  const [fields, setFields] = useState(() => readDraft(storageKey, notes, master))
   const entries = Object.entries(fields)
   if (!entries.length) return null
   function discard() {

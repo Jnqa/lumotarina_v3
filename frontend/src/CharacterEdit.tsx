@@ -73,7 +73,7 @@ export default function CharacterEdit(){
       if (!userId) return;
       (async () => {
         try {
-          const resp = await fetch(`${API_BASE}/characters/user/${encodeURIComponent(userId)}/${encodeURIComponent(urlCharId)}`);
+          const resp = await fetch(`${API_BASE}/characters/user/${encodeURIComponent(userId)}/${encodeURIComponent(urlCharId)}`, { credentials: 'include' });
             if (!resp.ok) return;
             const data = await resp.json();
               if (data) {
@@ -110,7 +110,7 @@ export default function CharacterEdit(){
       // 1) If URL contains charId, try to fetch it
       if (urlCharId) {
         try {
-          const resp = await fetch(`${API_BASE}/characters/user/${encodeURIComponent(userId)}/${encodeURIComponent(urlCharId)}`);
+          const resp = await fetch(`${API_BASE}/characters/user/${encodeURIComponent(userId)}/${encodeURIComponent(urlCharId)}`, { credentials: 'include' });
           if (resp.ok) {
             const data = await resp.json();
               if (data) {
@@ -128,7 +128,7 @@ export default function CharacterEdit(){
 
       // 2) Try to find by listing user's characters and matching name+picture
       try {
-        const listResp = await fetch(`${API_BASE}/characters/user/${encodeURIComponent(userId)}`);
+        const listResp = await fetch(`${API_BASE}/characters/user/${encodeURIComponent(userId)}`, { credentials: 'include' });
         if (listResp.ok) {
           const chars = await listResp.json();
           const entries = Array.isArray(chars) ? chars : Object.keys(chars||{}).map(k => ({ id: k, ...chars[k] }));
@@ -136,7 +136,7 @@ export default function CharacterEdit(){
             if (match && match.id) {
             // fetch full data for this id to get all fields
             try {
-              const resp2 = await fetch(`${API_BASE}/characters/user/${encodeURIComponent(userId)}/${encodeURIComponent(match.id)}`);
+              const resp2 = await fetch(`${API_BASE}/characters/user/${encodeURIComponent(userId)}/${encodeURIComponent(match.id)}`, { credentials: 'include' });
                 if (resp2.ok) {
                 const full = await resp2.json();
                 full.id = full.id || match.id;
@@ -206,7 +206,7 @@ export default function CharacterEdit(){
     if (ownerId && charId) {
       try {
         const resp = await fetch(
-          `${API_BASE}/characters/user/${encodeURIComponent(ownerId)}/${encodeURIComponent(charId)}`
+          `${API_BASE}/characters/user/${encodeURIComponent(ownerId)}/${encodeURIComponent(charId)}`, { credentials: 'include' }
         );
         if (resp.ok) {
           const data = await resp.json();
@@ -553,7 +553,7 @@ export default function CharacterEdit(){
 
     (async () => {
       try {
-          const resp = await fetch(`${API_BASE}/characters/user/${encodeURIComponent(ownerId)}/${encodeURIComponent(charId)}`);
+          const resp = await fetch(`${API_BASE}/characters/user/${encodeURIComponent(ownerId)}/${encodeURIComponent(charId)}`, { credentials: 'include' });
           if (resp.ok) {
             const data = await resp.json();
             if (data) {

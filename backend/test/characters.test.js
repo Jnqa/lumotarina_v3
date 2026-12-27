@@ -90,6 +90,25 @@ test('master edit preserves legacy fields, owner reads back, admin deletes', asy
   assert.equal(rows.has('characters/11/7'), false);
 });
 
+test('private reads require the owner or an authorized room role; rewind keeps its public projection', async () => {
+  rows.set('characters/11/97', { name: 'Герой', picture: 'portrait.jpg', hp: 2, note: 'Личная запись' });
+  for (const suffix of ['', '/97', '/97/note', '/97/items', '/97/picture', '/97?fields=name,note']) {
+    assert.equal((await call('GET', suffix, null)).status, 401);
+    assert.equal((await call('GET', suffix, 55)).status, 403);
+  }
+  for (const actor of [11, 22, 33]) {
+    const result = await call('GET', '/97', actor);
+    assert.equal(result.status, 200);
+    assert.equal(result.data.note, 'Личная запись');
+  }
+  const projection = await call('GET', '/97?fields=name,picture', null);
+  assert.equal(projection.status, 200);
+  assert.deepEqual(projection.data, { name: 'Герой', picture: 'portrait.jpg' });
+  const list = new URL('/characters/list', base);
+  assert.equal((await fetch(list)).status, 401);
+  assert.equal((await fetch(list, { headers: { Cookie: 'session=' + jwt.sign({ tgId: 11 }, process.env.JWT_SECRET) } })).status, 403);
+});
+
 test('inventory aliases, invalid index and missing records', async () => {
   rows.set('characters/11/8', { inventory: ['A'] });
   assert.equal((await call('POST', '/8/items', '11', { item: 'B', _revision: revision('8') })).status, 200);

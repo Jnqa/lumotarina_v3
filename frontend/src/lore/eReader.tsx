@@ -1,9 +1,11 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import type { Chapter, Book, BookInfo, BooksListResponse } from './types';
 import type { Theme } from './loreLayout';
+import StoryLibrary, { type StoryFilter } from './StoryLibrary';
 import './eReader.css';
 
-const API_BASE = (import.meta as any).env?.VITE_API_BASE || 'http://localhost:3111';
+const runtime = (window as Window & { __RUNTIME__?: { VITE_API_BASE?: string } }).__RUNTIME__;
+const API_BASE = runtime?.VITE_API_BASE || import.meta.env.VITE_API_BASE || 'http://localhost:3111';
 
 type ViewMode = 'books' | 'reading';
 type PageType = 'prose' | 'newspaper';
@@ -274,12 +276,28 @@ interface ReadingProgress {
   scrollPercentage: number;
 }
 
+function loadReadingProgress(bookId: string): ReadingProgress | null {
+  try {
+    const data = localStorage.getItem(`reading-progress-${bookId}`);
+    return data ? JSON.parse(data) : null;
+  } catch (err) {
+    console.warn('Failed to load reading progress:', err);
+    return null;
+  }
+}
+
 export default function EReader({ theme, onBookOpen, onThemeToggle, initialBookId }: EReaderProps) {
   const [view, setView] = useState<ViewMode>('books');
   const [books, setBooks] = useState<BookInfo[]>([]);
   const [selectedBook, setSelectedBook] = useState<Book | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [openError, setOpenError] = useState<string | null>(null);
+  const [opening, setOpening] = useState(false);
+  const [filter, setFilter] = useState<StoryFilter>('all');
+  const initialBookAttempt = useRef<string | undefined>(undefined);
+  const listRequest = useRef<AbortController | null>(null);
+  const bookRequest = useRef<AbortController | null>(null);
 
   const [currentIndex, setCurrentIndex] = useState(0);
   const [rawContent, setRawContent] = useState<string>('');
@@ -292,19 +310,6 @@ export default function EReader({ theme, onBookOpen, onThemeToggle, initialBookI
   const listenerRef = useRef<(() => void) | null>(null);
   const progressSaveTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Загрузка списка книг
-  useEffect(() => { fetchBooksList(); }, []);
-
-  // Загрузка книги по initialBookId
-  useEffect(() => {
-    if (initialBookId && books.length > 0) {
-      const book = books.find(b => b.id === initialBookId);
-      if (book) {
-        selectBook(book);
-      }
-    }
-  }, [initialBookId, books]);
-
   // ─── localStorage helpers ────────────────────────────────────────────────────
   const saveReadingProgress = (bookId: string, currentChapter: number, scrollPercentage: number) => {
     try {
@@ -312,16 +317,6 @@ export default function EReader({ theme, onBookOpen, onThemeToggle, initialBookI
       localStorage.setItem(`reading-progress-${bookId}`, JSON.stringify(progress));
     } catch (err) {
       console.warn('Failed to save reading progress:', err);
-    }
-  };
-
-  const loadReadingProgress = (bookId: string): ReadingProgress | null => {
-    try {
-      const data = localStorage.getItem(`reading-progress-${bookId}`);
-      return data ? JSON.parse(data) : null;
-    } catch (err) {
-      console.warn('Failed to load reading progress:', err);
-      return null;
     }
   };
 
@@ -385,33 +380,48 @@ export default function EReader({ theme, onBookOpen, onThemeToggle, initialBookI
     };
   }, [currentIndex, chLoading, selectedBook]);
 
-  const fetchBooksList = async () => {
+  const fetchBooksList = useCallback(async () => {
+    listRequest.current?.abort();
+    const controller = new AbortController();
+    listRequest.current = controller;
     setLoading(true);
-    setError(null);
+    setLoadError(null);
+    setOpenError(null);
     try {
-      const res = await fetch(`${API_BASE}/get-lore/books_list`);
+      const res = await fetch(`${API_BASE}/get-lore/books_list`, { signal: controller.signal, cache: 'no-store' });
       if (!res.ok) throw new Error('Failed to fetch books list');
       const data: BooksListResponse = await res.json();
-      setBooks(data.books);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unknown error');
+      if (!Array.isArray(data.books)) throw new Error('Invalid books list');
+      if (!controller.signal.aborted) setBooks(data.books);
+    } catch {
+      if (!controller.signal.aborted) setLoadError('Не удалось загрузить библиотеку. Нажмите «Обновить», чтобы повторить попытку.');
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
-  };
+  }, []);
 
-  const selectBook = async (book: BookInfo) => {
-    setChLoading(true);
-    setError(null);
+  const selectBook = useCallback(async (book: BookInfo) => {
+    bookRequest.current?.abort();
+    const controller = new AbortController();
+    bookRequest.current = controller;
+    setOpening(true);
+    setOpenError(null);
     try {
-      const res = await fetch(`${API_BASE}/get-lore/book/${book.id}`);
+      const res = await fetch(`${API_BASE}/get-lore/book/${encodeURIComponent(book.id)}`, { signal: controller.signal });
       if (!res.ok) throw new Error('Failed to fetch book');
       const bookData: Book = await res.json();
+      if (controller.signal.aborted) return;
+      if (!Array.isArray(bookData.chapters)) throw new Error('Invalid book chapters');
+      if (!bookData.chapters.length) {
+        setOpenError(`У произведения «${book.title}» пока нет доступных глав.`);
+        return;
+      }
       setSelectedBook(bookData);
       
       // Восстанавливаем прогресс из localStorage
       const progress = loadReadingProgress(book.id);
-      if (progress) {
+      if (progress && Number.isInteger(progress.currentChapter) && progress.currentChapter >= 0 &&
+          progress.currentChapter < bookData.chapters.length) {
         setCurrentIndex(progress.currentChapter);
         // Восстанавливаем разблокированные главы (все главы до текущей + сама текущая)
         const unlocked = new Set<number>();
@@ -427,12 +437,31 @@ export default function EReader({ theme, onBookOpen, onThemeToggle, initialBookI
       
       setView('reading');
       onBookOpen?.(true);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unknown error');
+    } catch {
+      if (!controller.signal.aborted) setOpenError(`Не удалось открыть «${book.title}». Попробуйте ещё раз.`);
     } finally {
-      setChLoading(false);
+      if (!controller.signal.aborted) setOpening(false);
     }
-  };
+  }, [onBookOpen]);
+
+  useEffect(() => {
+    void fetchBooksList();
+    return () => {
+      listRequest.current?.abort();
+      bookRequest.current?.abort();
+    };
+  }, [fetchBooksList]);
+
+  useEffect(() => {
+    if (!initialBookId || loading || loadError || initialBookAttempt.current === initialBookId) return;
+    const book = books.find(item => item.id === initialBookId);
+    if (book) {
+      initialBookAttempt.current = initialBookId;
+      void selectBook(book);
+    } else {
+      setOpenError('Произведение по этой ссылке не найдено в библиотеке.');
+    }
+  }, [books, initialBookId, loading, loadError, selectBook]);
 
   const loadChapterContent = async (chapter: Chapter) => {
     if (chapter.raw) { 
@@ -460,6 +489,7 @@ export default function EReader({ theme, onBookOpen, onThemeToggle, initialBookI
     setView('books');
     setSelectedBook(null);
     setCurrentIndex(0);
+    setSidebarOpen(false);
     setRawContent('');
     setUnlockedChapters(new Set([0]));
     onBookOpen?.(false);
@@ -467,57 +497,13 @@ export default function EReader({ theme, onBookOpen, onThemeToggle, initialBookI
 
   // ─── VIEW: Список книг ───────────────────────────────────────────────────────
   if (view === 'books') {
-    return (
-      <div className="er-books-view">
-        <div className="er-books__header">
-          <h2 className="er-books__title">Истории</h2>
-          <button className="er-books__refresh" onClick={fetchBooksList} disabled={loading} title="Обновить">
-            ↻
-          </button>
-        </div>
-
-        {error && <div className="er-books__error">{error}</div>}
-
-        <div className="er-books__list">
-          {loading ? (
-            <div className="er-books__loading">Загрузка…</div>
-          ) : books.length === 0 ? (
-            <div className="er-books__empty">Книги не найдены</div>
-          ) : (
-            books.map(book => {
-              const progress = loadReadingProgress(book.id);
-              return (
-                <button key={book.id} className="er-book-card" onClick={() => selectBook(book)}>
-                  {book.cover && <img src={book.cover} alt={book.title} className="er-book-card__cover" />}
-                  <div className="er-book-card__content">
-                    <h3 className="er-book-card__title">{book.title}</h3>
-                    {book.author && <p className="er-book-card__author">{book.author}</p>}
-                    {book.description && <p className="er-book-card__description">{book.description}</p>}
-                    <div className="er-book-card__meta">
-                      <span className="er-book-card__chapters">
-                        {progress
-                          ? `Глава ${progress.currentChapter + 1} из ${book.chaptersCount || '…'}`
-                          : `${book.chaptersCount} глав`}
-                      </span>
-                      <span className={`er-book-card__status er-book-card__status--${book.status}`}>
-                        {book.status === 'completed' && 'Завершено'}
-                        {book.status === 'in-progress' && 'В процессе'}
-                        {book.status === 'draft' && 'Черновик'}
-                      </span>
-                    </div>
-                    {book.tags && book.tags.length > 0 && (
-                      <div className="er-book-card__tags">
-                        {book.tags.map(tag => <span key={tag} className="er-book-card__tag">{tag}</span>)}
-                      </div>
-                    )}
-                  </div>
-                </button>
-              );
-            })
-          )}
-        </div>
-      </div>
-    );
+    return <StoryLibrary books={books} filter={filter} onFilter={setFilter}
+      loading={loading} loadError={loadError} openError={openError} opening={opening}
+      onReload={fetchBooksList} onOpen={selectBook}
+      getCurrentChapter={bookId => {
+        const index = loadReadingProgress(bookId)?.currentChapter;
+        return typeof index === 'number' && Number.isInteger(index) && index >= 0 ? index + 1 : undefined;
+      }} />;
   }
 
   // ─── VIEW: Чтение ────────────────────────────────────────────────────────────
@@ -593,8 +579,6 @@ export default function EReader({ theme, onBookOpen, onThemeToggle, initialBookI
           <div className="er-content">
             {chLoading ? (
               <div className="er-card__loading">Загрузка главы…</div>
-            ) : error ? (
-              <div className="er-card__error">{error}</div>
             ) : (
               <div className="er-card">
                 {/* Теги — только для prose */}

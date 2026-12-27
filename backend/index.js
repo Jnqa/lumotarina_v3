@@ -32,7 +32,7 @@ const s3LoreRouter = require('./routes/s3Lore');
 const loreEditorRouter = require('./routes/loreEditor');
 const rewindEditorRouter = require('./routes/rewindEditor');
 const { createAtlasRouter } = require('./routes/atlas');
-const { isMaster } = require('./masterRole');
+const { isMaster, isAdmin } = require('./masterRole');
 
 // CORS setup (must be before routes)
 const allowedOrigins = process.env.CORS_ORIGIN 
@@ -119,7 +119,9 @@ app.post('/auth/token', express.json(), (req, res) => {
 
 // Endpoint: проверить текущую сессию
 app.get('/auth/me', requireAuth, (req, res) => {
-  res.json({ success: true, user: req.user });
+  const id = req.user?.tgId;
+  res.set('Cache-Control', 'no-store');
+  res.json({ success: true, user: req.user, isMaster: isMaster(id), isAdmin: isAdmin(id) });
 });
 
 // Endpoint: узнать, есть ли у текущего пользователя пароль (не возвращаем hash)
@@ -448,25 +450,7 @@ app.get('/auth/is_master/:id', (req, res) => {
 
 // Endpoint: проверить, является ли пользователь админом (ADMINS env)
 app.get('/auth/is_admin/:id', (req, res) => {
-  const id = String(req.params.id || '');
-  try {
-    const raw = process.env.ADMINS || process.env.ADMINS_LIST || '';
-    let admins = [];
-    if (!raw) {
-      admins = [];
-    } else {
-      try {
-        admins = JSON.parse(raw);
-      } catch (e) {
-        admins = String(raw).split(',').map(s => s.trim()).filter(Boolean);
-      }
-    }
-    const isAdmin = admins.map(String).includes(id);
-    res.json({ isAdmin: !!isAdmin });
-  } catch (e) {
-    console.error('GET /auth/is_admin error', e);
-    res.status(500).json({ error: e.message });
-  }
+  res.json({ isAdmin: isAdmin(req.params.id) });
 });
 
 // Выводим все маршруты приложения

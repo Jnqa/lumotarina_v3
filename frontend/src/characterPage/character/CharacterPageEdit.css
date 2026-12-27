@@ -205,3 +205,16 @@
   -webkit-overflow-scrolling:touch;
   touch-action:pan-y;
 }
+.cp-master-fields {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%, 135px),1fr));
+  gap:8px;
+}
+.cp-master-fields select {
+  width:100%;
+  min-height:36px;
+  border:1px solid var(--sheet-line);
+  border-radius:8px;
+  background:var(--sheet-bar);
+  color:var(--sheet-text);
+}

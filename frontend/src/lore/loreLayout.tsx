@@ -39,7 +39,7 @@ export default function LoreLayout({ initialBookId }: LoreLayoutProps) {
     }
   }
   const [theme, setTheme] = useState<Theme>('dark');
-  const [bookOpen, setBookOpen] = useState(!!initialBookId);
+  const [bookOpen, setBookOpen] = useState(false);
   const [editorAllowed, setEditorAllowed] = useState(false);
   const [wikiPage, setWikiPage] = useState<WikiPage | null>(null);
 

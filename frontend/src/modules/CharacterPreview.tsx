@@ -71,7 +71,7 @@ export default function CharacterPreview({ userId, charId, snapshot, definitions
 
   useEffect(() => {
     if (!userId || !charId) return;
-    fetch(`${API_BASE}/characters/user/${userId}/${charId}`)
+    fetch(`${API_BASE}/characters/user/${encodeURIComponent(userId)}/${encodeURIComponent(charId)}`, { credentials: 'include' })
       .then(r => r.json())
       .then(setData)
       .catch(() => {});

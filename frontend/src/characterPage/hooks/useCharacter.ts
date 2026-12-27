@@ -9,6 +9,8 @@ export type CharacterType = {
   _revision?: string
   id?: string
   name: string
+  title?: string
+  race?: string
   avatar?: string
   hp?: number
   armor?: number
@@ -22,6 +24,8 @@ export type CharacterType = {
   class?: string
   picture?: string
   level?: number
+  status?: string
+  skillPoints?: number
   note?: string
   hpMax?: number
   story?: string
@@ -55,12 +59,24 @@ export default function useCharacter(userId: string, charId: string) {
     setLoading(true)
     setError(null)
     try {
-      const res = await fetch(url, { signal: request.signal })
-      if (!res.ok) throw new Error('Не удалось загрузить персонажа')
+      const res = await fetch(url, { signal: request.signal, credentials: 'include' })
+      if (!res.ok) {
+        const message = res.status === 401 ? 'Войдите, чтобы открыть лист.'
+          : res.status === 403 ? 'У вас нет доступа к этому листу.'
+          : res.status === 404 ? 'Персонаж не найден.' : 'Не удалось загрузить персонажа.'
+        if (!request.signal.aborted) {
+          if ([401, 403, 404].includes(res.status)) setCharacter(null)
+          setError(message)
+        }
+        return null
+      }
       const data: CharacterType = await res.json()
+      data.name ||= data.title || 'Персонаж'
       if (!request.signal.aborted) setCharacter(data)
+      return request.signal.aborted ? null : data
     } catch {
       if (!request.signal.aborted) setError('Не удалось загрузить персонажа')
+      return null
     } finally {
       if (read.current === request && !request.signal.aborted) {
         read.current = null
@@ -83,7 +99,12 @@ export default function useCharacter(userId: string, charId: string) {
     setSaving(true)
     try {
       const res = await writeCharacter(method === 'POST' ? `${url}/note` : url, method, snapshot._revision, patch)
-      if (!res.ok) throw new Error(await res.text() || 'Ошибка сохранения')
+      if (!res.ok) {
+        const message = [404, 409, 428].includes(res.status) ? await res.text()
+          : res.status === 401 ? 'Сессия завершена. Войдите снова.'
+          : res.status === 403 ? 'У вас нет права изменить этого персонажа.' : 'Не удалось сохранить изменения.'
+        throw Object.assign(new Error(message), { status: res.status })
+      }
       const { _revision } = await res.json()
       setCharacter(previous => {
         if (!previous) return previous

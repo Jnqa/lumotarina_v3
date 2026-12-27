@@ -104,6 +104,59 @@
 .session-actions > :is(a, button[title]) { font-size: 21px; color: var(--sheet-gold); }
 .session-actions > :is(a, button):hover { background: var(--sheet-raised); }
 
+.session-master {
+  max-width:1500px;
+  margin:0 auto 5px;
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:6px 10px;
+  color:var(--sheet-gold);
+  font-size:13px;
+}
+
+.session-room-link {
+  display:inline-flex;
+  align-items:center;
+  min-height:40px;
+  padding:0 8px;
+  border-radius:8px;
+  background:var(--sheet-gold);
+  color:#142721;
+  font-weight:700;
+}
+.session-room-link:hover { color:#142721; background:#f0cc87; }
+.session-room-link[aria-disabled="true"] { opacity:.55; }
+.session-master select {
+  min-width:0;
+  max-width:280px;
+  min-height:40px;
+  padding:4px 7px;
+  background:var(--sheet-raised);
+  color:var(--sheet-text);
+  border:1px solid var(--sheet-line);
+  border-radius:8px;
+}
+.session-master + .session-inner { flex-wrap:wrap; }
+.session-master + .session-inner .session-actions { flex-wrap:wrap; }
+.session-master + .session-inner a[title="Редактировать персонажа"] { font-size:13px; }
+.master-quest-form { display:grid; gap:9px; }
+.master-quest-form :is(h2,p) { margin:0; }
+.master-quest-form label { display:grid; gap:3px; }
+.master-quest-form :is(input,textarea,select) {
+  min-width:0;
+  background:var(--sheet-bar);
+  color:var(--sheet-text);
+  border:1px solid var(--sheet-line);
+  border-radius:6px;
+  padding:6px;
+  font:inherit;
+}
+@media (max-width:490px) {
+  .session-master select { flex:1 0 100%; max-width:100%; }
+  .session-master + .session-inner .session-actions { margin-left:0; }
+}
+
 .main-layout .main-content {
   width: 100%;
   min-height: 0;

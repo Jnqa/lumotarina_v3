@@ -1,59 +1,45 @@
-import CharacterPreview from '../../modules/CharacterPreview';
-import ClassSkills from '../../modules/ClassSkills';
-import '../dm.css'
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
+import CharacterPreview from '../../modules/CharacterPreview'
+import ClassSkills from '../../modules/ClassSkills'
+import type { CharacterType } from '../../characterPage/hooks/useCharacter'
+import { masterSheetPath, memberKey } from '../roomState'
+import type { RoomMember } from '../roomState'
 
-export default function CharacterCard({ entry, onEdit }:{ entry:any, onEdit:()=>void, onToggle:()=>void }){
-  const name = entry.name || entry.title || 'Unnamed';
-  const hp = (entry.hp !== undefined && entry.hp !== null) ? entry.hp : (entry.hpMax !== undefined ? `${entry.hpMax}` : '-');
-  const hpMax = (entry.hpMax !== undefined && entry.hpMax !== null) ? entry.hpMax : '-';
-  const level = entry.level !== undefined ? entry.level : '-';
-  const armor = entry.armor !== undefined ? entry.armor : '0';
-  const charClass = entry.class !== undefined ? entry.class : '-';
-  // const story = entry.story !== undefined ? entry.story : '';
-  const race = entry.race !== undefined ? entry.race : '';
-  const picture = entry.picture || entry.avatar || '';
-  return (
-    <div className="dm-card">
-      <div style={{display:'flex',gap:10}}>
-        <div style={{width:72,height:72,flex:'0 0 72px',borderRadius:8,overflow:'hidden',background:'#222'}} 
-        onClick={() => {
-                        window.location.href = `/app/${encodeURIComponent(entry.ownerId)}/${encodeURIComponent(entry.charId)}`;
-                      }}
-        >
-          {picture ? <img src={picture} alt="pic" style={{width:'100%',height:'100%',objectFit:'cover'}}/> : <div style={{width:'100%',height:'100%'}} />}
-        </div>
-        <div style={{flex:1}}>
-          <h4 style={{margin:0}}>{name}</h4>
-          <div style={{marginTop:8,display:'flex',gap:12,alignItems:'center'}}>
-            <div>🛡<strong>{armor}</strong></div>
-            <div>💚<span className="dm-hp">{hp}/{hpMax}</span></div>
-            <div><strong>{charClass}({level})</strong></div>
-            <div><strong>{race}</strong></div>
-          </div>
-        </div>
-        <div style={{display:'flex',flexDirection:'column',gap:8}}>
-          <button className="dm-btn" onClick={onEdit}>⚙</button>
-        </div>
-    </div>
-    <div>
-        <div>
-          <details style={{marginTop:8}} className="abilities-details">
-            <summary className='summary-btn'>Навыки и способности</summary>
-            <div style={{marginTop:8}}>
-              <div className="abilities-map" style={{marginBottom:8}}>
-                <CharacterPreview userId={entry.ownerId} charId={entry.charId || entry.id} />
-              </div>
-              <details className="abilities-details">
-                <summary className='summary-btn'>Навыки</summary>
-                    <div className="skills-map">
-                        <ClassSkills CharacterID={{ userId: entry.ownerId, characterId: entry.charId || entry.id }} />
-                    </div>
-              </details>
-            </div>
-          </details>
-        </div>
-        
+export default function CharacterCard({ member, sheet, onOpen }: {
+  member: RoomMember
+  sheet?: CharacterType
+  onOpen: (card: HTMLElement | null) => void
+}) {
+  const [expanded, setExpanded] = useState(false)
+  const path = masterSheetPath(member)
+  const name = sheet?.name || sheet?.title || member.name
+  const picture = sheet?.picture || sheet?.avatar
+
+  return <article className="dm-card" data-member={memberKey(member)}>
+    <div className="dm-card-heading">
+      <Link className="dm-portrait" to={path} aria-label={`Открыть лист: ${name}`}
+        onClick={event => onOpen(event.currentTarget.closest('article'))}>
+        {picture ? <img src={picture} alt="" /> : <span aria-hidden="true">{name.slice(0, 1)}</span>}
+      </Link>
+      <div>
+        <h3>{name}</h3>
+        {sheet && <p>{[sheet.classInfo || sheet.class, sheet.level != null ? `Ур. ${sheet.level}` : null, sheet.race].filter(Boolean).join(' · ')}</p>}
       </div>
     </div>
-  );
+    {sheet && <div className="dm-vitals">
+      <span>HP <strong>{sheet.hp ?? '—'}/{sheet.totalMaxHP ?? sheet.hpMax ?? '—'}</strong></span>
+      <span>Броня <strong>{sheet.armor ?? '—'}</strong></span>
+      {sheet.status === 'dead' && <strong>Мёртв</strong>}
+    </div>}
+    <Link className="dm-btn dm-open-sheet" to={path} data-open-sheet
+      onClick={event => onOpen(event.currentTarget.closest('article'))}>Открыть лист</Link>
+    {sheet && <details className="abilities-details" onToggle={event => setExpanded(event.currentTarget.open)}>
+      <summary className="summary-btn">Навыки и способности</summary>
+      {expanded && <>
+        <div className="abilities-map"><CharacterPreview userId={member.ownerId} charId={member.charId} /></div>
+        {sheet.class && <div className="skills-map"><ClassSkills CharacterID={{ userId: member.ownerId, characterId: member.charId }} /></div>}
+      </>}
+    </details>}
+  </article>
 }

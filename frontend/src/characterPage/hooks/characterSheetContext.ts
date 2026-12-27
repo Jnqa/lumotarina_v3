@@ -7,6 +7,9 @@ export const CharacterSheetContext = createContext<(ReturnType<typeof useCharact
   abilitiesData: AbilitiesData
   classData: ClassData | null
   classError: string | null
+  base: string
+  master: boolean
+  canWriteNote: boolean
 }) | null>(null)
 
 export function useCharacterSheet() {

@@ -156,7 +156,7 @@ export default function MasterRoom(){
   // fetch list of all characters from backend when opening selector
   async function loadAllCharacters(){
     try{
-      const resp = await fetch(`${API_BASE}/characters/list`);
+      const resp = await fetch(`${API_BASE}/characters/list`, { credentials: 'include' });
       if (!resp.ok) return;
       let data = await resp.json();
       data = data || [];
@@ -312,7 +312,7 @@ export default function MasterRoom(){
     const key = `${ownerId}::${charId}`;
     if (_charCache[key]) return _charCache[key];
     try{
-      const resp = await fetch(`${API_BASE}/characters/user/${encodeURIComponent(ownerId)}/${encodeURIComponent(charId)}`);
+      const resp = await fetch(`${API_BASE}/characters/user/${encodeURIComponent(ownerId)}/${encodeURIComponent(charId)}`, { credentials: 'include' });
       if (!resp.ok) return null;
       let data = await resp.json();
       data = normalizeAbilities(data) as any;

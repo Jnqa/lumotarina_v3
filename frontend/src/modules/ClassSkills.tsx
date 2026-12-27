@@ -392,7 +392,7 @@ export default function ClassSkills({
 
   useEffect(() => {
     if (!userId || !characterId) return;
-    fetch(`${API_BASE}/characters/user/${userId}/${characterId}`)
+    fetch(`${API_BASE}/characters/user/${encodeURIComponent(userId)}/${encodeURIComponent(characterId)}`, { credentials: 'include' })
       .then(r => r.json())
       .then(setCharacter);
   }, [API_BASE, userId, characterId]);

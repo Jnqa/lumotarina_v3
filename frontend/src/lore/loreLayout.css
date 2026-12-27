@@ -396,6 +396,7 @@
   display: flex;
   flex-direction: column;
   height: 100vh;
+  height: 100dvh;
   overflow: hidden;
 }
 
@@ -415,4 +416,10 @@
   min-height: 0;
   overflow: hidden;
   position: relative;
+}
+
+@media (max-width: 540px) {
+  .lore-layout .lore-layout__header { gap: 6px; padding-inline: 8px; overflow: hidden; }
+  .lore-layout .lore-layout__tabs { gap: 2px; overflow-x: auto; scrollbar-width: none; }
+  .lore-layout .lore-layout__tab { flex: 0 0 auto; padding-inline: 6px; }
 }

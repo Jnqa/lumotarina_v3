@@ -8,19 +8,12 @@ const { randomUUID } = require('node:crypto');
 // Records predating versioning acquire a unique revision on their first write.
 const revisionOf = (record, owner, key) => record._revision ?? JSON.stringify([String(owner), String(key)]);
 const { requireAuth } = require('./auth');
+const { isMaster, isAdmin } = require('./masterRole');
 
-function hasRole(raw, id) {
-  if (!raw) return false;
-  let ids;
-  try { ids = JSON.parse(raw); }
-  catch { ids = raw.split(',').map(value => value.trim()); }
-  if (!Array.isArray(ids)) ids = [ids];
-  return ids.some(value => ['string', 'number'].includes(typeof value) && String(value) === id);
-}
+const validKey = key => typeof key === 'string' && key.trim() && !/[./#$[\]\x00-\x1f\x7f]/.test(key);
 
 function authorizeWrite(req, res, next) {
   const { id, charId } = req.params;
-  const validKey = key => typeof key === 'string' && key.trim() && !/[./#$[\]\x00-\x1f\x7f]/.test(key);
   if (!validKey(id) || (charId !== undefined && !validKey(charId))) {
     return res.status(400).json({ error: 'Invalid identifier' });
   }
@@ -29,8 +22,8 @@ function authorizeWrite(req, res, next) {
     return res.status(401).json({ error: 'Invalid session' });
   }
   const uid = String(actor);
-  const masterEdit = req.method === 'PUT' && hasRole(process.env.MASTERS || process.env.MASTERS_LIST, uid);
-  if (uid !== id && !masterEdit && !hasRole(process.env.ADMINS || process.env.ADMINS_LIST, uid)) {
+  const masterEdit = req.method === 'PUT' && isMaster(uid);
+  if (uid !== id && !masterEdit && !isAdmin(uid)) {
     return res.status(403).json({ error: 'Forbidden' });
   }
   if (req.method !== 'DELETE' && (!req.body || typeof req.body !== 'object' ||
@@ -38,6 +31,32 @@ function authorizeWrite(req, res, next) {
     return res.status(400).json({ error: 'Expected an object' });
   }
   next();
+}
+
+function authorizeRead(req, res, next) {
+  const { id, charId } = req.params;
+  if ((id !== undefined && !validKey(id)) || (charId !== undefined && !validKey(charId))) {
+    return res.status(400).json({ error: 'Invalid identifier' });
+  }
+  const actor = req.user?.tgId;
+  if (!['number', 'string'].includes(typeof actor) || !validKey(String(actor))) {
+    return res.status(401).json({ error: 'Invalid session' });
+  }
+  if (id !== String(actor) && !isMaster(actor) && !isAdmin(actor)) {
+    return res.status(403).json({ error: 'Forbidden' });
+  }
+  res.set('Cache-Control', 'no-store');
+  next();
+}
+
+function readSheet(req, res, next) {
+  // The rewind view uses this public projection for speaker labels and portraits.
+  const fields = typeof req.query.fields === 'string' ? req.query.fields.split(',').map(field => field.trim()).filter(Boolean) : [];
+  if (fields.length && fields.every(field => field === 'name' || field === 'picture')) {
+    if (!validKey(req.params.id) || !validKey(req.params.charId)) return res.status(400).json({ error: 'Invalid identifier' });
+    return next();
+  }
+  requireAuth(req, res, () => authorizeRead(req, res, next));
 }
 
 const teaData = require('./characters/tea_master.json');
@@ -153,7 +172,7 @@ router.get('/action_types', (req, res) => {
 
 
 // Получить персонажей пользователя
-router.get('/user/:id', async (req, res) => {
+router.get('/user/:id', requireAuth, authorizeRead, async (req, res) => {
   const tg_id = req.params.id;
   try {
     const charsRef = admin.database().ref(`characters/${tg_id}`);
@@ -170,7 +189,7 @@ router.get('/user/:id', async (req, res) => {
 });
 
 // Получить одного персонажа
-router.get('/user/:id/:charId', async (req, res) => {
+router.get('/user/:id/:charId', readSheet, async (req, res) => {
   const tg_id = req.params.id;
   const charId = req.params.charId;
   const fields = req.query.fields;
@@ -209,7 +228,7 @@ router.get('/user/:id/:charId', async (req, res) => {
 });
 
 // Получить MaxHP
-router.get('/maxhp/:id/:charId', async (req, res) => {
+router.get('/maxhp/:id/:charId', requireAuth, authorizeRead, async (req, res) => {
   const tg_id = req.params.id;
   const charId = req.params.charId;
   try {
@@ -229,7 +248,7 @@ router.get('/maxhp/:id/:charId', async (req, res) => {
 
 // Получить список всех персонажей во всей БД (ownerId, charId, name, picture)
 // WARNING: may return large payload on big DBs; used by master-room for selecting players
-router.get('/list', async (req, res) => {
+router.get('/list', requireAuth, authorizeRead, async (req, res) => {
   try {
     // Read users once to map ownerId -> displayName
     const usersRef = admin.database().ref('users');
@@ -371,7 +390,7 @@ router.delete(items.map(url => url + '/:index'), ...guards, (req, res, next) => 
   return { ...current, inventory };
 }));
 
-router.get(pathToCharacter + '/items', async (req, res) => {
+router.get(pathToCharacter + '/items', requireAuth, authorizeRead, async (req, res) => {
   try {
     const { id, charId } = req.params;
     const snapshot = await admin.database().ref(`characters/${id}/${charId}/inventory`).once('value');
@@ -383,7 +402,7 @@ router.get(pathToCharacter + '/items', async (req, res) => {
 
 for (const [field, fallback] of [['note', ''], ['picture', 'profile_picture_00.jpg']]) {
   const route = pathToCharacter + '/' + field;
-  router.get(route, async (req, res) => {
+  router.get(route, requireAuth, authorizeRead, async (req, res) => {
     try {
       const { id, charId } = req.params;
       const snapshot = await admin.database().ref(`characters/${id}/${charId}`).once('value');

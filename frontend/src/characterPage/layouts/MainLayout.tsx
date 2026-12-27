@@ -11,17 +11,19 @@ import useCharacter, { getCharacterApiBase } from '../hooks/useCharacter'
 import { CharacterSheetContext } from '../hooks/characterSheetContext'
 import type { AbilitiesData } from '../../modules/CharacterPreview'
 import type { ClassData } from '../../modules/ClassSkills'
+import { useDMRoom } from '../../dm/roomState'
 import './MainLayout.css'
 
-export default function MainLayout() {
+export default function MainLayout({ master = false }: { master?: boolean }) {
   const { userId, charId } = useParams()
   if (!userId || !charId) return null
-  const base = `/app/${encodeURIComponent(userId)}/${encodeURIComponent(charId)}`
-  return <CharacterSheet key={base} userId={userId} charId={charId} base={base} />
+  const base = `/${master ? 'dm' : 'app'}/${encodeURIComponent(userId)}/${encodeURIComponent(charId)}`
+  return <CharacterSheet key={base} userId={userId} charId={charId} base={base} master={master} />
 }
 
-function CharacterSheet({ userId, charId, base }: { userId: string; charId: string; base: string }) {
+function CharacterSheet({ userId, charId, base, master }: { userId: string; charId: string; base: string; master: boolean }) {
   const sheet = useCharacter(userId, charId)
+  const room = useDMRoom()
   const location = useLocation()
   const path = location.pathname.split('/').filter(Boolean).slice(3).join('/').toLowerCase()
   const editing = path === 'edit' || path === 'character/edit'
@@ -77,6 +79,9 @@ function CharacterSheet({ userId, charId, base }: { userId: string; charId: stri
       abilitiesData,
       classData: matchingClass?.data ?? null,
       classError: matchingClass && !matchingClass.data ? 'Не удалось загрузить древо умений' : null,
+      base,
+      master,
+      canWriteNote: !master || Boolean(room?.canWriteNote(userId)),
     }}>
       <div className="main-layout">
         <SessionHeader base={base} editing={editing} />

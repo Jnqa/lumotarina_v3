@@ -10,6 +10,7 @@ import MainPage from './mainPage/mainPage';
 import Intro from './Intro';
 import MasterRoom from './MasterRoom';
 import DM from './dm/dm';
+import DMRoomRoute from './dm/DMRoomRoute';
 import './index.css';
 import './utils/toast.css';
 import ClassPreview from './modules/ClassPreview';
@@ -47,6 +48,17 @@ const CharacterCreatePage = () => {
   return <CharacterCreate />;
 };
 
+const sheetRoutes = [
+  <Route key="index" index />,
+  <Route key="character" path="character" />,
+  <Route key="character/edit" path="character/edit" element={<CharacterPageEdit />} />,
+  <Route key="edit" path="edit" element={<CharacterPageEdit />} />,
+  <Route key="inventory" path="inventory" />,
+  <Route key="powers" path="powers" />,
+  <Route key="abilities" path="abilities" />,
+  <Route key="notes" path="notes" />,
+];
+
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <BrowserRouter>
@@ -59,7 +71,10 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
         <Route path="/intro" element={<Intro />} />
         <Route path="/rewind" element={<Rewind />} />
         <Route path="/master-room" element={<MasterRoom />} />
-        <Route path="/dm" element={<DM />} />
+        <Route path="/dm" element={<DMRoomRoute />}>
+          <Route index element={<DM />} />
+          <Route path=":userId/:charId" element={<MainLayout master />}>{sheetRoutes}</Route>
+        </Route>
         <Route path="/lore" element={<Lore />} />
         <Route path="/lore/books/:bookId" element={<Lore />} />
         <Route path="/lore/map" element={<React.Suspense fallback={<p role="status">Загрузка атласа…</p>}><LoreMap /></React.Suspense>} />
@@ -70,16 +85,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
         <Route path="/class/preview/:classId" element={<ClassPreviewPage />} />
         <Route path="/class/preview-skills/:className" element={<ClassPreviewSkillsPage />} />
         <Route path="/gallery" element={<Gallery />} />
-        <Route path="/app/:userId/:charId" element={<MainLayout />}>
-          <Route index />
-          <Route path="character" />
-          <Route path="character/edit" element={<CharacterPageEdit />} />
-          <Route path="edit" element={<CharacterPageEdit />} />
-          <Route path="inventory" />
-          <Route path="powers" />
-          <Route path="abilities" />
-          <Route path="notes" />
-        </Route>
+        <Route path="/app/:userId/:charId" element={<MainLayout />}>{sheetRoutes}</Route>
       </Routes>
     </BrowserRouter>
   </React.StrictMode>

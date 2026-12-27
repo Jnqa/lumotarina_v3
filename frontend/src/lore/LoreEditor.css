@@ -32,6 +32,11 @@
 .lore-editor__error { max-width: 1280px; margin: 0 auto 16px; padding: 12px; color: #d97070; border: 1px solid #d97070; }
 .lore-editor__workspace { max-width: 1280px; min-height: 520px; height: calc(100% - 100px); min-height: 0; margin: auto; display: grid; grid-template-columns: 270px minmax(0, 1fr); border: 1px solid var(--border); background: var(--paper); }
 .lore-editor__sidebar { padding: 16px; border-right: 1px solid var(--border); overflow-y: auto; }
+.lore-editor__story-format { display: grid; gap: 8px; margin-top: 16px; }
+.lore-editor__story-format label, .lore-editor__story-format p { color: var(--text); }
+.lore-editor__story-format button { justify-self: start; padding: 7px 10px; }
+.lore-editor__story-format button:disabled { opacity: .55; cursor: default; }
+.lore-editor__story-format [role="alert"] { color: #d97070; }
 .lore-editor label { display: grid; gap: 6px; color: var(--muted); font-size: 13px; }
 .lore-editor select,
 .lore-editor input { width: 100%; padding: 9px 10px; }

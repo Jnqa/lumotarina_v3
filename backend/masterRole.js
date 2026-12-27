@@ -1,14 +1,17 @@
-function isMaster(userId) {
+function hasRole(raw, userId) {
   if (userId == null || String(userId) === '') return false;
-  const raw = process.env.MASTERS || process.env.MASTERS_LIST || '';
-  let masters;
+  if (!raw) return false;
+  let ids;
   try {
-    masters = JSON.parse(raw);
+    ids = JSON.parse(raw);
   } catch {
-    masters = raw.split(',').map(value => value.trim()).filter(Boolean);
+    ids = raw.split(',').map(value => value.trim()).filter(Boolean);
   }
-  if (typeof masters === 'string' || typeof masters === 'number') masters = [masters];
-  return Array.isArray(masters) && masters.some(value => String(value) === String(userId));
+  if (!Array.isArray(ids)) ids = [ids];
+  return ids.some(value => ['string', 'number'].includes(typeof value) && String(value) === String(userId));
 }
 
-module.exports = { isMaster };
+const isMaster = id => hasRole(process.env.MASTERS || process.env.MASTERS_LIST, id);
+const isAdmin = id => hasRole(process.env.ADMINS || process.env.ADMINS_LIST, id);
+
+module.exports = { isMaster, isAdmin };

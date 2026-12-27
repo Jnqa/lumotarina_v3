@@ -32,7 +32,7 @@ export function draftKey(url: string) {
   return 'character-draft:' + new URL(url, window.location.href).pathname
 }
 
-export function readDraft(key: string, notes: boolean): Record<string,string | number> {
+export function readDraft(key: string, notes: boolean, master = false): Record<string,string | number> {
   const fields: Record<string,string | number> = {}
   try {
     const draft = JSON.parse(sessionStorage.getItem(key) || 'null')
@@ -45,6 +45,12 @@ export function readDraft(key: string, notes: boolean): Record<string,string | n
     if (Number.isFinite(data.hp) && data.hp >= 0) fields.hp = data.hp
     const avatar = data.picture ?? data.avatar
     if (typeof avatar === 'string') fields.avatar = avatar
+    if (master) {
+      if (typeof data.status === 'string') fields.status = data.status
+      for (const field of ['level', 'abilityPoints', 'skillpoints']) {
+        if (Number.isInteger(data[field]) && data[field] >= 0) fields[field] = data[field]
+      }
+    }
   } catch { /* Unavailable storage or malformed draft */ }
   return fields
 }

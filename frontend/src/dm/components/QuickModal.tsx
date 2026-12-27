@@ -1,12 +1,16 @@
 import { useEffect, useState } from 'react';
 
-export default function QuickModal({ apiBase, onClose, onCreateQuest }:{ apiBase:string, onClose:()=>void, onCreateQuest: (quest: { title: string; description: string; type: 'team' | 'private' }, character?: any) => void }){
+type TeaEffect = { roll: string | number; title?: string; effect?: string; dice_effect?: string; roleplay_effect?: string; npc_effect?: string };
+type TeaTable = { id: string; name: string; effects?: TeaEffect[] };
+
+export default function QuickModal({ apiBase, onClose, onCreateQuest }:{ apiBase:string, onClose:()=>void, onCreateQuest: (quest: { title: string; description: string }) => Promise<void> }){
   const [tab, setTab] = useState<'actions'|'tea'>('actions');
-  const [teaData, setTeaData] = useState<any|null>(null);
+  const [teaData, setTeaData] = useState<{ tables: TeaTable[] } | null>(null);
   const [loading, setLoading] = useState(false);
-  const [lastRoll] = useState<{tableId:string, roll:number, effect:any}|null>(null);
   const [showCreateQuest, setShowCreateQuest] = useState(false);
-  const [questForm, setQuestForm] = useState({ title: '', description: '', type: 'team' as 'team' | 'private' });
+  const [saving, setSaving] = useState(false);
+  const [questError, setQuestError] = useState('');
+  const [questForm, setQuestForm] = useState({ title: '', description: '' });
 
   useEffect(()=>{
     if (tab === 'tea') loadTea();
@@ -29,14 +33,23 @@ export default function QuickModal({ apiBase, onClose, onCreateQuest }:{ apiBase
       alert('Введите название квеста');
       return;
     }
-    onCreateQuest(questForm);
-    setQuestForm({ title: '', description: '', type: 'team' });
-    setShowCreateQuest(false);
+    if (saving) return;
+    setSaving(true);
+    setQuestError('');
+    try {
+      await onCreateQuest({ ...questForm, title: questForm.title.trim() });
+    } catch (error) {
+      setQuestError(error instanceof Error ? error.message : 'Проверьте, кому назначен квест.');
+    } finally {
+      setQuestForm({ title: '', description: '' });
+      setShowCreateQuest(false);
+      setSaving(false);
+    }
   }
 
 
   return (
-    <div className="modal-overlay-x" onClick={onClose}>
+    <div className="modal-overlay-x" onClick={() => { if (!saving) onClose(); }}>
       {!showCreateQuest && (
         <div className="modal modal-available" onClick={e=>e.stopPropagation()}>
           <div className="modal-header">
@@ -55,10 +68,8 @@ export default function QuickModal({ apiBase, onClose, onCreateQuest }:{ apiBase
             {tab === 'actions' && (
               <div>
                 <p>Действия:</p>
+                {questError && <p role="alert">{questError}</p>}
                 <div className="dm-btn-group">
-                  <button className="dm-btn-qm">Вылечить всех</button>
-                  <button className="dm-btn-qm">Нанести урон всем</button>
-                  <button className="dm-btn-qm">Установить полное HP</button>
                   <button className="dm-btn-qm" onClick={() => setShowCreateQuest(true)}>Создать квест для команды</button>
                 </div>
               </div>
@@ -66,11 +77,11 @@ export default function QuickModal({ apiBase, onClose, onCreateQuest }:{ apiBase
 
             {tab === 'tea' && (
               <div>
-                {loading && <div>Loading...</div>}
-                {!loading && !teaData && <div>No tea tables</div>}
+                {loading && <div>Загрузка…</div>}
+                {!loading && !teaData && <div>Таблицы чая недоступны.</div>}
                 {!loading && teaData && Array.isArray(teaData.tables) && (
                   <div>
-                    {teaData.tables.map((t:any)=> (
+                    {teaData.tables.map(t => (
                       <div key={t.id}>
                         <div className='tea-table'>
                           <div>
@@ -79,7 +90,7 @@ export default function QuickModal({ apiBase, onClose, onCreateQuest }:{ apiBase
                         </div>
 
                         <div>
-                          {Array.isArray(t.effects) && t.effects.map((e:any)=> (
+                          {Array.isArray(t.effects) && t.effects.map(e => (
                             <div key={String(e.roll)}>
                               <div className="tea-1">🎲 {e.roll} — {e.title || e.effect || ''}</div>
                               <div className="tea-random">{e.dice_effect || e.effect || ''}</div>
@@ -89,12 +100,6 @@ export default function QuickModal({ apiBase, onClose, onCreateQuest }:{ apiBase
                           ))}
                         </div>
 
-                        {lastRoll && lastRoll.tableId===t.id && (
-                          <div style={{marginTop:8,padding:8,borderRadius:6,background:'rgba(7,209,142,0.06)'}}>
-                            <div style={{fontWeight:800}}>Roll: {lastRoll.roll}</div>
-                            <div style={{marginTop:6}}>{lastRoll.effect ? (lastRoll.effect.title || lastRoll.effect.effect || lastRoll.effect.dice_effect) : 'No matching effect'}</div>
-                          </div>
-                        )}
                       </div>
                     ))}
                   </div>
@@ -106,11 +111,11 @@ export default function QuickModal({ apiBase, onClose, onCreateQuest }:{ apiBase
       )}
 
       {showCreateQuest && (
-        <div className="modal-overlay-x" onClick={() => setShowCreateQuest(false)}>
+        <div className="modal-overlay-x" onClick={event => { event.stopPropagation(); if (!saving) setShowCreateQuest(false); }}>
           <div className="modal modal-available" onClick={e => e.stopPropagation()}>
             <div className="modal-header">
               <h3>Создать квест</h3>
-              <button className="dm-btn close" onClick={() => setShowCreateQuest(false)}>×</button>
+              <button className="dm-btn close" disabled={saving} onClick={() => setShowCreateQuest(false)}>×</button>
             </div>
             <div style={{ marginTop: 12 }}>
               <label>
@@ -131,20 +136,9 @@ export default function QuickModal({ apiBase, onClose, onCreateQuest }:{ apiBase
                   style={{ width: '100%', marginBottom: 12, padding: 8, borderRadius: 4, border: '1px solid #ccc' }}
                 />
               </label>
-              <label>
-                Тип
-                <select
-                  value={questForm.type}
-                  onChange={e => setQuestForm({ ...questForm, type: e.target.value as 'team' | 'private' })}
-                  style={{ width: '100%', marginBottom: 12, padding: 8, borderRadius: 4, border: '1px solid #ccc' }}
-                >
-                  <option value="team">Командный</option>
-                  <option value="private">Личный</option>
-                </select>
-              </label>
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-                <button className="dm-btn" onClick={() => setShowCreateQuest(false)}>Отмена</button>
-                <button className="dm-btn" onClick={() => handleCreateQuest()}>Создать</button>
+                <button className="dm-btn" disabled={saving} onClick={() => setShowCreateQuest(false)}>Отмена</button>
+                <button className="dm-btn" disabled={saving || !questForm.title.trim()} onClick={() => void handleCreateQuest()}>Создать</button>
               </div>
             </div>
           </div>
