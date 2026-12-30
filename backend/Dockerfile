@@ -1,20 +1,10 @@
-FROM node:18-alpine
-WORKDIR /srv/app
-COPY package*.json ./
-RUN npm ci --production --silent
-COPY . .
-ENV NODE_ENV=production
-# expose port used by express backend (default 3111)
-EXPOSE 3111
-COPY ./docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
-RUN chmod +x /usr/local/bin/docker-entrypoint.sh
-ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
-CMD ["npm", "start"]
-# Backend Dockerfile
-FROM node:20-alpine
+# Supported LTS runtime; a clean build never receives local secret files.
+FROM node:24-alpine
 WORKDIR /app
-COPY package.json package-lock.json* ./
-RUN npm install --production
-COPY . .
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev --silent
+COPY --chown=node:node . .
+ENV NODE_ENV=production
+USER node
 EXPOSE 3111
-CMD ["npm", "start"]
+CMD ["node", "--dns-result-order=ipv4first", "--no-network-family-autoselection", "index.js"]

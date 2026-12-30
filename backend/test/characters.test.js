@@ -52,7 +52,7 @@ function revision(key, owner = '11') {
 
 async function call(method, suffix, actor, body) {
   const headers = { 'Content-Type': 'application/json' };
-  if (actor) headers.Cookie = 'session=' + jwt.sign({ tgId: actor }, process.env.JWT_SECRET);
+  if (actor) headers.Cookie = 'session=' + jwt.sign({ tgId: actor }, process.env.JWT_SECRET, { expiresIn: '1h' });
   const response = await fetch(base + suffix, { method, headers, body: JSON.stringify(body) });
   return { status: response.status, data: await response.json() };
 }
@@ -106,7 +106,7 @@ test('private reads require the owner or an authorized room role; rewind keeps i
   assert.deepEqual(projection.data, { name: 'Герой', picture: 'portrait.jpg' });
   const list = new URL('/characters/list', base);
   assert.equal((await fetch(list)).status, 401);
-  assert.equal((await fetch(list, { headers: { Cookie: 'session=' + jwt.sign({ tgId: 11 }, process.env.JWT_SECRET) } })).status, 403);
+  assert.equal((await fetch(list, { headers: { Cookie: 'session=' + jwt.sign({ tgId: 11 }, process.env.JWT_SECRET, { expiresIn: '1h' }) } })).status, 403);
 });
 
 test('inventory aliases, invalid index and missing records', async () => {
@@ -146,7 +146,7 @@ test('server-listed master edits across owners and campaigns, player stays scope
       const response = await fetch(base.replace(/11$/, owner) + '/3', {
         method: 'PUT',
         headers: {
-          Cookie: 'session=' + jwt.sign({ tgId: actor }, process.env.JWT_SECRET),
+          Cookie: 'session=' + jwt.sign({ tgId: actor }, process.env.JWT_SECRET, { expiresIn: '1h' }),
           'Content-Type': 'application/json'
         },
         body: JSON.stringify({ hp: actor, _revision: revision('3', owner) })
@@ -178,7 +178,7 @@ test('one concurrent writer wins, second explicitly rebases after rereading', as
 test('profile CRUD stays separate from character creation', async () => {
   const url = new URL('/profile/88', base);
   const request = (method, body, suffix = '') => fetch(url.href + suffix, {
-    method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+    method, headers: { 'Content-Type': 'application/json', Cookie: 'session=' + jwt.sign({ tgId: 88 }, process.env.JWT_SECRET, { expiresIn: '1h' }) }, body: JSON.stringify(body)
   });
   assert.equal((await request('POST', { name: 'Old' }, '/characters')).status, 404);
   assert.equal((await request('POST', { displayName: 'Owner', color: 'blue' })).status, 200);

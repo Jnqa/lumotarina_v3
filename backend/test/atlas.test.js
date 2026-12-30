@@ -41,7 +41,7 @@ test('atlas edits existing marks with a cold Firebase cache and keeps revision c
   await once(server, 'listening');
 
   const atlas = `http://127.0.0.1:${server.address().port}/atlas`;
-  const cookie = `session=${jwt.sign({ tgId: 22 }, process.env.JWT_SECRET)}`;
+  const cookie = `session=${jwt.sign({ tgId: 22 }, process.env.JWT_SECRET, { expiresIn: '1h' })}`;
   async function change(method, body) {
     const response = await fetch(`${atlas}/noktarina/${id}`, {
       method, headers: { Cookie: cookie, 'Content-Type': 'application/json' }, body: JSON.stringify(body),

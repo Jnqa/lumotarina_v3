@@ -40,7 +40,7 @@ test('two HTTP sessions on isolated RTDB', {timeout: 45000}, async t => {
   t.after(()=>server.close())
   const base = 'http://127.0.0.1:' + server.address().port + '/characters/user/11'
   function session(tgId) {
-    const Cookie = 'session=' + jwt.sign({tgId},process.env.JWT_SECRET)
+    const Cookie = 'session=' + jwt.sign({tgId},process.env.JWT_SECRET,{expiresIn:'1h'})
     return async (method, path, body, expected=200) => {
       const res = await fetch(base+path,{method,headers:{Cookie,'Content-Type':'application/json'},
         body:JSON.stringify(body),signal:AbortSignal.timeout(7000)})

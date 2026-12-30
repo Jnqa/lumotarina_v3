@@ -185,7 +185,6 @@ export default function CharacterEdit(){
   const [genHistory, setGenHistory] = useState<string | null>(null);
   const [historyModalOpen, setHistoryModalOpen] = useState<boolean>(false);
   const [historyText, setHistoryText] = useState<string>('');
-  const [historyGenerating, setHistoryGenerating] = useState<boolean>(false);
   // helper to force reload of metadata
   async function refreshMetadata() {
     // --- 1. Загружаем abilities ---
@@ -293,35 +292,6 @@ export default function CharacterEdit(){
     } catch (e) {}
     showToast('Не удалось сохранить историю', { type: 'error' });
     return false;
-  }
-
-  // Generate history via chatapi
-  async function generateHistory() {
-    if (!character) return;
-    try {
-      setHistoryGenerating(true);
-      const base = genHistory || '';
-      const prompt = `name:${character.name || ''} + class:${character.class || ''}, + ${base}`;
-      const resp = await fetch(`${API_BASE}/chatapi`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt, history: true }) });
-      if (!resp.ok) { const txt = await resp.text(); showToast('Ошибка: ' + (txt || resp.status), { type: 'error' }); return; }
-      const data = await resp.json();
-      if (data && data.success) {
-        const generated = data.reply || '';
-        setHistoryText(generated);
-        // Update genHistory and localStorage immediately
-        setGenHistory(generated);
-        const { ownerId, charId } = getOwnerAndChar();
-        if (ownerId && charId) {
-          const key = `genhistory_${ownerId}_${charId}`;
-          localStorage.setItem(key, generated);
-        }
-        showToast('Сгенерировано', { type: 'success' });
-      } else {
-        showToast('Сервер не вернул результат', { type: 'error' });
-      }
-    } catch (e) {
-      showToast('Ошибка соединения', { type: 'error' });
-    } finally { setHistoryGenerating(false); }
   }
 
   // load genhistory when character changes
@@ -845,7 +815,6 @@ export default function CharacterEdit(){
             <div style={{display:'flex',flexDirection:'column',gap:8}}>
               <textarea className="note-input-history" value={historyText||''} onChange={(e)=>setHistoryText(e.target.value)} />
               <div style={{display:'flex',gap:8,justifyContent:'flex-end'}}>
-                <button className="blue-btn" disabled={historyGenerating} onClick={generateHistory}>{historyGenerating? '...' : '⚡ Сгенерировать'}</button>
                 <button className="save-btn" onClick={async ()=>{ await saveGenHistoryToStore(historyText || ''); setHistoryModalOpen(false); }}>Сохранить</button>
                 <button className="delete-btn" onClick={()=>setHistoryModalOpen(false)}>Отмена</button>
               </div>

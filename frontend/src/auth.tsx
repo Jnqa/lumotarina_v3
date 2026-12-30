@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import './auth.css';
 
@@ -11,7 +11,8 @@ const BACKEND_URL = (() => {
 })();
 
 function getMagicLinkToken() {
-  return new URLSearchParams(window.location.search).get('token') || '';
+  return new URLSearchParams(window.location.hash.slice(1)).get('token') ||
+    new URLSearchParams(window.location.search).get('token') || '';
 }
 
 async function checkSession() {
@@ -31,7 +32,8 @@ async function checkSession() {
 
 export default function Auth({ inline = false }: { inline?: boolean }) {
   const navigate = useNavigate();
-  const magicToken = getMagicLinkToken();
+  const [magicToken] = useState(getMagicLinkToken);
+  const autoConsumed = useRef(false);
 
   const [step, setStep] = useState<'input' | 'magiclink' | 'success' | 'error'>('input');
   const [loginMode, setLoginMode] = useState<'link' | 'password'>('password');
@@ -54,7 +56,12 @@ export default function Auth({ inline = false }: { inline?: boolean }) {
 
   // Автообработка magic link из URL
   useEffect(() => {
-    if (magicToken && step === 'input') processMagicLink(magicToken);
+    if (magicToken && step === 'input' && !autoConsumed.current) {
+      autoConsumed.current = true;
+      // Remove legacy query or fragment before the app makes further requests.
+      window.history.replaceState(window.history.state, '', window.location.pathname);
+      processMagicLink(magicToken);
+    }
   }, [magicToken]);
 
   const processMagicLink = async (token: string) => {
@@ -80,7 +87,7 @@ export default function Auth({ inline = false }: { inline?: boolean }) {
     try {
       const text = await navigator.clipboard.readText();
       setMagicLinkInput(text);
-      const m = text.match(/[?&]token=([^&]+)/);
+      const m = text.match(/[?#&]token=([^&#]+)/);
       if (m?.[1]) processMagicLink(m[1]);
       else setError('Ссылка не содержит токена входа');
     } catch {
@@ -90,7 +97,7 @@ export default function Auth({ inline = false }: { inline?: boolean }) {
 
   const handleLoginByLink = () => {
     if (!magicLinkInput) { setError('Вставьте ссылку входа'); return; }
-    const m = magicLinkInput.match(/[?&]token=([^&]+)/);
+    const m = magicLinkInput.match(/[?#&]token=([^&#]+)/);
     if (m?.[1]) processMagicLink(m[1]);
     else setError('Ссылка не содержит токена входа');
   };

@@ -5,7 +5,6 @@
   "type": "commonjs",
   "scripts": {
     "start": "node --dns-result-order=ipv4first --no-network-family-autoselection index.js",
-    "test-chatapi": "node test_chatapi.js",
     "migrate-wiki": "node migrate-wiki.js",
     "upload-wiki": "node upload-wiki.js"
   },

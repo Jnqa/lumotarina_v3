@@ -14,3 +14,10 @@ backend/.env
 docker-compose.plus.yml
 map-tiles/**
 gotopi.sh
+**/*.secret
+
+**/*.key
+
+**/secrets/
+
+**/firebase_sa.json

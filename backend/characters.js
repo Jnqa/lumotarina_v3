@@ -7,10 +7,9 @@ const { randomUUID } = require('node:crypto');
 
 // Records predating versioning acquire a unique revision on their first write.
 const revisionOf = (record, owner, key) => record._revision ?? JSON.stringify([String(owner), String(key)]);
-const { requireAuth } = require('./auth');
+const { requireAuth, validKey } = require('./auth');
 const { isMaster, isAdmin } = require('./masterRole');
 
-const validKey = key => typeof key === 'string' && key.trim() && !/[./#$[\]\x00-\x1f\x7f]/.test(key);
 
 function authorizeWrite(req, res, next) {
   const { id, charId } = req.params;
@@ -54,6 +53,7 @@ function readSheet(req, res, next) {
   const fields = typeof req.query.fields === 'string' ? req.query.fields.split(',').map(field => field.trim()).filter(Boolean) : [];
   if (fields.length && fields.every(field => field === 'name' || field === 'picture')) {
     if (!validKey(req.params.id) || !validKey(req.params.charId)) return res.status(400).json({ error: 'Invalid identifier' });
+    req.publicProjection = true;
     return next();
   }
   requireAuth(req, res, () => authorizeRead(req, res, next));
@@ -207,13 +207,18 @@ router.get('/user/:id/:charId', readSheet, async (req, res) => {
     if (fields) {
       const requested = String(fields).split(',').map(f => f.trim()).filter(Boolean);
       const out = {};
+      if (req.publicProjection) {
+        if (requested.includes('name')) out.name = typeof data.name === 'string' ? data.name : typeof data.title === 'string' ? data.title : null;
+        if (requested.includes('picture') && typeof data.picture === 'string') out.picture = data.picture;
+        return res.json(out);
+      }
       requested.forEach(f => {
         if (f === '_revision') out._revision = revisionOf(data, tg_id, charId);
         else if (f === 'name') {
           out.name = data.name || data.title || null;
         } else if (f === 'id' || f === 'charId') {
           out[f] = charId;
-        } else if (f in data) {
+        } else if (Object.hasOwn(data, f) && !['__proto__', 'constructor', 'prototype'].includes(f)) {
           out[f] = data[f];
         }
       });

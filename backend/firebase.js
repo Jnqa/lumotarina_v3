@@ -31,7 +31,7 @@ async function createNote(userId, noteData) {
   const newRef = await notesRef.push();
   const id = newRef.key;
   const now = Date.now();
-  const payload = { id, createdAt: now, updatedAt: now, ...(noteData || {}) };
+  const payload = { ...(noteData || {}), id, createdAt: now, updatedAt: now };
   await newRef.set(payload);
   return payload;
 }
@@ -52,8 +52,7 @@ async function listNotes(userId) {
 
 async function updateNote(userId, noteId, updateData) {
   const ref = admin.database().ref(`notes/${userId}/${noteId}`);
-  updateData.updatedAt = Date.now();
-  await ref.update(updateData);
+  await ref.update({ ...updateData, updatedAt: Date.now() });
   const snap = await ref.once('value');
   return snap.val();
 }

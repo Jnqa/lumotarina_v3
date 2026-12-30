@@ -15,7 +15,6 @@ export default function Users({ password }: { password: string }) {
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [magicLinks, setMagicLinks] = useState<Record<string, string>>({});
   const [generatingLink, setGeneratingLink] = useState<string | null>(null);
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
   const [selectedLink, setSelectedLink] = useState<{
@@ -31,8 +30,8 @@ export default function Users({ password }: { password: string }) {
       setError('');
       try {
         const res = await fetch(
-          `${adminApiBase}/admin/users?password=${encodeURIComponent(password)}`,
-          { signal: request.signal },
+          `${adminApiBase}/admin/users`,
+          { signal: request.signal, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password }) },
         );
         const data = await res.json();
         if (request.signal.aborted) return;
@@ -54,12 +53,6 @@ export default function Users({ password }: { password: string }) {
 
   const openMagicLink = async (user: User, trigger: HTMLButtonElement) => {
     const tg_id = user.tg_id;
-    const existingLink = magicLinks[tg_id];
-    if (existingLink) {
-      setSelectedLink({ url: existingLink, user, trigger });
-      return;
-    }
-
     setGeneratingLink(tg_id);
     try {
       const res = await fetch(`${adminApiBase}/admin/generate-magic-link`, {
@@ -69,8 +62,7 @@ export default function Users({ password }: { password: string }) {
       });
       const data = await res.json();
       if (data.success) {
-        const url = `${window.location.origin}/auth/magic-link?token=${data.token}`;
-        setMagicLinks(prev => ({ ...prev, [tg_id]: url }));
+        const url = `${window.location.origin}/auth/magic-link#token=${encodeURIComponent(data.token)}`;
         setSelectedLink({ url, user, trigger });
       } else {
         alert(data.error || 'Не удалось создать MagicLink');

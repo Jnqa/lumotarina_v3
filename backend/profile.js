@@ -1,70 +1,39 @@
 const express = require('express');
 const router = express.Router();
-const {
-  getUserProfile,
-  setUserProfile,
-  updateUserProfile,
-  deleteUserProfile,
-} = require('./firebase');
+router.use(express.json());
+const { requireAuth, requireOwner } = require('./auth');
+const { privateProfile, profilePatch } = require('./security');
+const { getUserProfile, updateUserProfile, deleteUserProfile } = require('./firebase');
 
-// Получить профиль пользователя
-router.get('/:id', async (req, res) => {
-  const tg_id = req.params.id;
+router.get('/:id', requireAuth, requireOwner('id'), async (req, res) => {
   try {
-    const user = await getUserProfile(tg_id);
-    if (!user) {
-      return res.json({
-        displayName: 'Новый пользователь',
-        color: '#888',
-        profilePicture: '/profile_picture.jpg',
-        achievements: [],
-        lucoins: 0,
-        role: 'user',
-        stats: {},
-        subscriptions: [],
-        subscribers: [],
-        username: '',
-      });
-    }
-    res.json(user);
-  } catch (e) {
-    res.status(500).json({ error: 'Server error' });
-  }
+    const user = await getUserProfile(req.params.id);
+    if (!user) return res.json({
+      displayName: 'Новый пользователь', color: '#888', profilePicture: '/profile_picture.jpg',
+      achievements: [], lucoins: 0, role: 'user', stats: {}, subscriptions: [], subscribers: [], username: '',
+    });
+    res.json(privateProfile(user));
+  } catch { res.status(500).json({ error: 'Server error' }); }
 });
 
-// Создать или полностью заменить профиль пользователя
-router.post('/:id', express.json(), async (req, res) => {
-  const tg_id = req.params.id;
-  const profileData = req.body;
+async function saveProfile(req, res) {
+  const patch = profilePatch(req.body);
+  if (!patch) return res.status(400).json({ error: 'Invalid profile fields' });
   try {
-    await setUserProfile(tg_id, profileData);
+    // Never replace the complete account record: preserve passwordHash and server-owned fields.
+    await updateUserProfile(req.params.id, patch);
     res.json({ success: true });
-  } catch (e) {
-    res.status(500).json({ error: 'Server error' });
-  }
-});
+  } catch { res.status(500).json({ error: 'Server error' }); }
+}
 
-// Частичное обновление профиля пользователя
-router.patch('/:id', express.json(), async (req, res) => {
-  const tg_id = req.params.id;
-  const updateData = req.body;
-  try {
-    await updateUserProfile(tg_id, updateData);
-    res.json({ success: true });
-  } catch (e) {
-    res.status(500).json({ error: 'Server error' });
-  }
-});
+router.post('/:id', requireAuth, requireOwner('id'), saveProfile);
+router.patch('/:id', requireAuth, requireOwner('id'), saveProfile);
 
-// Удалить профиль пользователя
-router.delete('/:id', async (req, res) => {
-  const tg_id = req.params.id;
+router.delete('/:id', requireAuth, requireOwner('id'), async (req, res) => {
   try {
-    await deleteUserProfile(tg_id);
+    await deleteUserProfile(req.params.id);
     res.json({ success: true });
-  } catch (e) {
-    res.status(500).json({ error: 'Server error' });
-  }
+  } catch { res.status(500).json({ error: 'Server error' }); }
 });
 
 module.exports = router;

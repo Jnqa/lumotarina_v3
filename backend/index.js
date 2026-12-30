@@ -1,12 +1,14 @@
 
-require('dotenv').config();
+if (require.main === module) require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 const cookieParser = require('cookie-parser');
 const admin = require('firebase-admin');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
-const { requireAuth } = require('./auth');
+const { requireAuth, requireOwner, validKey } = require('./auth');
+const { publicProfile, adminProfile, notePatch, rateLimit, requireAdminPassword } = require('./security');
+const { randomUUID } = require('node:crypto');
 const JWT_SECRET = process.env.JWT_SECRET;
 
 if (!JWT_SECRET) {
@@ -14,14 +16,12 @@ if (!JWT_SECRET) {
 }
 
 const app = express();
+app.disable('x-powered-by');
 app.use(express.json());
 app.use(cookieParser());
 
 // firebase helpers
 const fb = require('./firebase');
-
-// ChatAPI helper (router + helper)
-const chatapi = require('./chatapi');
 
 // Подключение profile.js, characters.js и classes.js
 const profileRouter = require('./profile');
@@ -44,21 +44,30 @@ const isDev = process.env.NODE_ENV !== 'production';
 app.use(cors({
   origin: function(origin, callback) {
     // In development, allow all localhost origins
-    if (isDev && origin && origin.includes('localhost')) {
+    if (isDev && origin && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) {
       return callback(null, true);
     }
     // allow requests with no origin (like curl, mobile apps)
     if (!origin) return callback(null, true);
     if (allowedOrigins.indexOf(origin) !== -1) return callback(null, true);
-    return callback(new Error('CORS policy: origin not allowed'), false);
+    return callback(null, false);
   },
   credentials: true,
-  methods: ['GET','POST','PUT','DELETE','OPTIONS'],
+  methods: ['GET','POST','PUT','PATCH','DELETE','OPTIONS'],
   allowedHeaders: ['Content-Type','Authorization','X-Requested-With','Accept']
 }));
 
-// Support preflight requests for all routes
-app.options('*', cors());
+// Reject browser requests from unrelated origins; cookies alone are not CSRF protection.
+app.use((req, res, next) => {
+  const origin = req.get('Origin');
+  if (origin && !allowedOrigins.includes(origin) && !(isDev && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin))) {
+    return res.status(403).json({ error: 'Origin not allowed' });
+  }
+  next();
+});
+const loginLimit = rateLimit({ limit: 30, globalLimit: 100, windowMs: 5 * 60000 });
+const adminLimit = rateLimit({ limit: 30, globalLimit: 60, windowMs: 5 * 60000 });
+app.use('/admin', adminLimit);
 
 // ============ ROUTERS ============
 
@@ -77,6 +86,7 @@ app.use('/atlas', createAtlasRouter({
 // Endpoint: получить публичные данные пользователя по tg_id
 app.get('/auth/user/:id', async (req, res) => {
   const tg_id = req.params.id;
+  if (!validKey(tg_id)) return res.status(400).json({ error: 'Invalid identifier' });
   try {
     const userRef = admin.database().ref(`users/${tg_id}`);
     const snapshot = await userRef.once('value');
@@ -88,21 +98,30 @@ app.get('/auth/user/:id', async (req, res) => {
         profilePicture: '/profile_picture.jpg'
       });
     }
-    const { displayName, color, profilePicture } = user;
-    res.json({ displayName, color, profilePicture });
+    res.json(publicProfile(user));
   } catch (e) {
     res.status(500).json({ error: 'Server error' });
   }
 });
 
 // Endpoint для входа по одноразовой ссылке (JWT)
-app.post('/auth/token', express.json(), (req, res) => {
-  const { token } = req.body;
+app.post('/auth/token', loginLimit, async (req, res) => {
+  const token = req.body?.token;
   try {
-    const payload = jwt.verify(token, JWT_SECRET);
-    // Создаём новый JWT для cookie
-    const sessionToken = jwt.sign({ tgId: payload.tg_id }, JWT_SECRET, { expiresIn: '30d' });
-    
+    const payload = jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] });
+    const id = payload?.tg_id;
+    if (payload?.type !== 'magic_link' || !['string', 'number'].includes(typeof id) ||
+        !validKey(String(id)) || !Number.isFinite(payload.exp) ||
+        typeof payload.jti !== 'string' || !/^[a-f0-9-]{36}$/.test(payload.jti)) {
+      return res.status(401).json({ success: false, error: 'Invalid or expired token' });
+    }
+    // Store only the JTI and expiry, not the token. A transaction blocks replay across restarts.
+    const user = await admin.database().ref(`users/${id}`).once('value');
+    if (!user.exists()) return res.status(401).json({ success: false, error: 'Invalid or expired token' });
+    const use = await admin.database().ref(`magicLinkUses/${payload.jti}`).transaction(current =>
+      current === null ? { expiresAt: payload.exp * 1000 } : undefined);
+    if (!use.committed) return res.status(401).json({ success: false, error: 'Invalid or expired token' });
+    const sessionToken = jwt.sign({ tgId: id, type: 'session' }, JWT_SECRET, { expiresIn: '30d', algorithm: 'HS256' });
     res.cookie('session', sessionToken, {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
@@ -110,9 +129,8 @@ app.post('/auth/token', express.json(), (req, res) => {
       maxAge: 30 * 24 * 60 * 60 * 1000,
       path: '/'
     });
-
-    res.json({ success: true, user: { tgId: payload.tg_id } });
-  } catch (e) {
+    res.json({ success: true, user: { tgId: id } });
+  } catch {
     res.status(401).json({ success: false, error: 'Invalid or expired token' });
   }
 });
@@ -138,9 +156,12 @@ app.get('/auth/has-password', requireAuth, async (req, res) => {
 });
 
 // Endpoint: изменить пароль текущего пользователя (без раскрытия хеша)
-app.post('/auth/change-password', express.json(), requireAuth, async (req, res) => {
+app.post('/auth/change-password', requireAuth, loginLimit, async (req, res) => {
   const { oldPassword, newPassword } = req.body;
-  if (!newPassword) return res.status(400).json({ success: false, error: 'newPassword required' });
+  if (typeof newPassword !== 'string' || newPassword.length < 8 || Buffer.byteLength(newPassword) > 72 ||
+      (oldPassword !== undefined && (typeof oldPassword !== 'string' || oldPassword.length > 4096))) {
+    return res.status(400).json({ success: false, error: 'Password must contain 8 or more characters and at most 72 bytes' });
+  }
   try {
     const tgId = req.user.tgId;
     const userRef = admin.database().ref(`users/${tgId}`);
@@ -158,7 +179,7 @@ app.post('/auth/change-password', express.json(), requireAuth, async (req, res) 
     await admin.database().ref(`users/${tgId}`).update({ passwordHash: newHash });
     res.json({ success: true });
   } catch (e) {
-    res.status(500).json({ success: false, error: e.message });
+    res.status(500).json({ success: false, error: 'Server error' });
   }
 });
 
@@ -169,9 +190,10 @@ app.post('/auth/logout', (req, res) => {
 });
 
 // Endpoint: вход по username и password (требует хеша пароля в БД)
-app.post('/auth/login-password', express.json(), async (req, res) => {
+app.post('/auth/login-password', loginLimit, async (req, res) => {
   const { username, password } = req.body;
-  if (!username || !password) {
+  if (typeof username !== 'string' || !username.trim() || username.length > 128 ||
+      typeof password !== 'string' || !password || password.length > 4096) {
     return res.status(400).json({ success: false, error: 'Username and password required' });
   }
 
@@ -199,7 +221,7 @@ app.post('/auth/login-password', express.json(), async (req, res) => {
     }
 
     // Создаём JWT и устанавливаем в httpOnly cookie
-    const token = jwt.sign({ tgId }, JWT_SECRET, { expiresIn: '30d' });
+    const token = jwt.sign({ tgId, type: 'session' }, JWT_SECRET, { expiresIn: '30d', algorithm: 'HS256' });
     
     res.cookie('session', token, {
       httpOnly: true,
@@ -216,76 +238,50 @@ app.post('/auth/login-password', express.json(), async (req, res) => {
 });
 
 // Endpoint: проверить пароль админ-панели
-app.post('/admin/verify-password', express.json(), (req, res) => {
-  const { password } = req.body;
-  const adminPassword = process.env.ADMIN_PANEL_PASSWORD || '';
-  if (!adminPassword) {
-    return res.status(500).json({ success: false, error: 'Admin password not configured' });
-  }
-  if (password === adminPassword) {
-    res.json({ success: true });
-  } else {
-    res.status(401).json({ success: false, error: 'Invalid password' });
-  }
+app.post('/admin/verify-password', requireAdminPassword, (req, res) => {
+  res.json({ success: true });
 });
 
-// Endpoint: создать magic link JWT для конкретного пользователя (tg_id)
-app.post('/admin/generate-magic-link', express.json(), (req, res) => {
-  const { tg_id, password } = req.body;
-  if (!password || !tg_id) {
-    return res.status(400).json({ success: false, error: 'password and tg_id required' });
-  }
-  const adminPassword = process.env.ADMIN_PANEL_PASSWORD || '';
-  if (password !== adminPassword) {
-    return res.status(401).json({ success: false, error: 'Invalid admin password' });
+// Generate a scoped, single-use login link for an existing account.
+app.post('/admin/generate-magic-link', requireAdminPassword, async (req, res) => {
+  const id = req.body?.tg_id;
+  if (!['string', 'number'].includes(typeof id) || !validKey(String(id))) {
+    return res.status(400).json({ success: false, error: 'Invalid user ID' });
   }
   try {
-    // Generate JWT with 1-hour expiration
-    const token = jwt.sign({ tg_id, type: 'magic_link' }, JWT_SECRET, { expiresIn: '1h' });
+    const current = await admin.database().ref(`users/${id}`).once('value');
+    if (!current.exists()) return res.status(404).json({ success: false, error: 'User not found' });
+    const token = jwt.sign({ tg_id: id, type: 'magic_link' }, JWT_SECRET, {
+      expiresIn: '1h', jwtid: randomUUID(), algorithm: 'HS256'
+    });
     res.json({ success: true, token });
-  } catch (e) {
+  } catch {
     res.status(500).json({ success: false, error: 'Token generation failed' });
   }
 });
 
-// Endpoint: fetch all users from Firebase
-app.get('/admin/users', express.json(), async (req, res) => {
-  const { password } = req.query;
-  if (!password) {
-    return res.status(401).json({ success: false, error: 'Admin password required' });
-  }
-  const adminPassword = process.env.ADMIN_PANEL_PASSWORD || '';
-  if (password !== adminPassword) {
-    return res.status(401).json({ success: false, error: 'Invalid admin password' });
-  }
+// POST only: GET query credentials would be recorded in access logs.
+app.post('/admin/users', requireAdminPassword, async (req, res) => {
   try {
-    const usersRef = admin.database().ref('users');
-    const snapshot = await usersRef.once('value');
-    const usersData = snapshot.val() || {};
-    // Format as array of { tg_id, displayName, ... }
-    const usersList = Object.entries(usersData).map(([tg_id, userData]) => ({
-      tg_id,
-      ...userData
-    }));
-    res.json({ success: true, users: usersList });
-  } catch (e) {
-    res.status(500).json({ success: false, error: e.message });
-  }
+    const snapshot = await admin.database().ref('users').once('value');
+    const users = Object.entries(snapshot.val() || {}).map(([id, data]) => adminProfile(id, data));
+    res.json({ success: true, users });
+  } catch { res.status(500).json({ success: false, error: 'Server error' }); }
 });
+app.get('/admin/users', (_req, res) => res.status(405).json({ error: 'Method not allowed' }));
 
 // Endpoint: create new user
-app.post('/admin/create-user', express.json(), async (req, res) => {
-  const { password, user } = req.body;
-  if (!password || !user) {
-    return res.status(400).json({ success: false, error: 'Password and user data required' });
-  }
-  const adminPassword = process.env.ADMIN_PANEL_PASSWORD || '';
-  if (password !== adminPassword) {
-    return res.status(401).json({ success: false, error: 'Invalid admin password' });
+app.post('/admin/create-user', requireAdminPassword, async (req, res) => {
+  const user = req.body?.user;
+  if (!user || typeof user !== 'object' || Array.isArray(user)) {
+    return res.status(400).json({ success: false, error: 'User data required' });
   }
   try {
     const tg_id = user.tg_id || user.telegramId;
-    if (!tg_id || !user.displayName) {
+    if (!['string', 'number'].includes(typeof tg_id) || !validKey(String(tg_id)) ||
+        typeof user.displayName !== 'string' || !user.displayName.trim() ||
+        ['displayName','firstName','lastName','color','sex','profilePicture','username'].some(key =>
+          user[key] !== undefined && (typeof user[key] !== 'string' || user[key].length > 2048))) {
       return res.status(400).json({ success: false, error: 'Missing required fields (tg_id, displayName)' });
     }
     
@@ -310,28 +306,19 @@ app.post('/admin/create-user', express.json(), async (req, res) => {
     };
 
     await admin.database().ref(`users/${tg_id}`).set(newUserData);
-    res.json({ success: true, user: newUserData });
+    res.json({ success: true, user: adminProfile(String(tg_id), newUserData) });
   } catch (e) {
-    res.status(500).json({ success: false, error: e.message });
+    res.status(500).json({ success: false, error: 'Server error' });
   }
 });
 
 // Endpoint: установить пароль для пользователя (для скрипта и админа)
-app.post('/admin/set-password', express.json(), async (req, res) => {
-  const { adminPassword, username, newPassword } = req.body;
-  
-  if (!adminPassword || !username || !newPassword) {
-    return res.status(400).json({ 
-      success: false, 
-      error: 'adminPassword, username, and newPassword required' 
-    });
+app.post('/admin/set-password', requireAdminPassword, async (req, res) => {
+  const { username, newPassword } = req.body || {};
+  if (typeof username !== 'string' || !username.trim() || username.length > 128 ||
+      typeof newPassword !== 'string' || newPassword.length < 8 || Buffer.byteLength(newPassword) > 72) {
+    return res.status(400).json({ success: false, error: 'Valid username and password (8 characters minimum, 72 bytes maximum) required' });
   }
-
-  const ADMIN_PASS = process.env.ADMIN_PANEL_PASSWORD || '';
-  if (adminPassword !== ADMIN_PASS) {
-    return res.status(401).json({ success: false, error: 'Invalid admin password' });
-  }
-
   try {
     // Ищем пользователя по username
     const usersRef = admin.database().ref('users');
@@ -356,7 +343,7 @@ app.post('/admin/set-password', express.json(), async (req, res) => {
       message: `Password set for user "${username}" (tgId: ${tgId})` 
     });
   } catch (e) {
-    res.status(500).json({ success: false, error: e.message });
+    res.status(500).json({ success: false, error: 'Server error' });
   }
 });
 
@@ -365,18 +352,19 @@ const IP = "0.0.0.0";
 
 
 
-app.get('/users', async (req, res) => {
+app.get('/users', requireAuth, async (req, res) => {
+  if (!isMaster(req.user.tgId) && !isAdmin(req.user.tgId)) return res.status(403).json({ error: 'Forbidden' });
   try {
     const usersRef = admin.database().ref('users');
     const snapshot = await usersRef.once('value');
-    res.json(snapshot.val());
+    res.json(Object.fromEntries(Object.entries(snapshot.val() || {}).map(([id, data]) => [id, publicProfile(data)])));
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'Server error' });
   }
 });
 
 // Notes endpoints
-app.get('/notes/:userId', async (req, res) => {
+app.get('/notes/:userId', requireAuth, requireOwner('userId'), async (req, res) => {
   const userId = req.params.userId;
   try {
     let notes = await fb.listNotes(userId);
@@ -385,71 +373,78 @@ app.get('/notes/:userId', async (req, res) => {
     if (type) notes = notes.filter(n => n.type === type);
     if (tag) notes = notes.filter(n => (n.tags || []).includes(tag));
     res.json(notes);
-  } catch (e) { res.status(500).json({ error: e.message }); }
+  } catch (e) { res.status(500).json({ error: 'Server error' }); }
 });
 
-app.get('/notes/:userId/:noteId', async (req, res) => {
+app.get('/notes/:userId/:noteId', requireAuth, requireOwner('userId'), async (req, res) => {
   const { userId, noteId } = req.params;
   try {
     const note = await fb.getNote(userId, noteId);
     if (!note) return res.status(404).json({ error: 'Not found' });
     res.json(note);
-  } catch (e) { res.status(500).json({ error: e.message }); }
+  } catch (e) { res.status(500).json({ error: 'Server error' }); }
 });
 
-app.post('/notes/:userId', async (req, res) => {
-  const userId = req.params.userId; const body = req.body || {};
+app.post('/notes/:userId', requireAuth, requireOwner('userId'), async (req, res) => {
+  const userId = req.params.userId; const body = notePatch(req.body);
+  if (!body) return res.status(400).json({ error: 'Invalid note fields' });
   try {
     const note = await fb.createNote(userId, body);
     res.status(201).json(note);
-  } catch (e) { res.status(500).json({ error: e.message }); }
+  } catch (e) { res.status(500).json({ error: 'Server error' }); }
 });
 
-app.put('/notes/:userId/:noteId', async (req, res) => {
-  const { userId, noteId } = req.params; const body = req.body || {};
+app.put('/notes/:userId/:noteId', requireAuth, requireOwner('userId'), async (req, res) => {
+  const { userId, noteId } = req.params; const body = notePatch(req.body);
+  if (!body) return res.status(400).json({ error: 'Invalid note fields' });
   try {
+    const current = await fb.getNote(userId, noteId);
+    if (!current) return res.status(404).json({ error: 'Not found' });
     const updated = await fb.updateNote(userId, noteId, body);
     res.json(updated);
-  } catch (e) { res.status(500).json({ error: e.message }); }
+  } catch (e) { res.status(500).json({ error: 'Server error' }); }
 });
 
-app.delete('/notes/:userId/:noteId', async (req, res) => {
+app.delete('/notes/:userId/:noteId', requireAuth, requireOwner('userId'), async (req, res) => {
   const { userId, noteId } = req.params;
-  try { await fb.deleteNote(userId, noteId); res.json({ success:true }); } catch (e) { res.status(500).json({ error: e.message }); }
+  try { await fb.deleteNote(userId, noteId); res.json({ success:true }); } catch (e) { res.status(500).json({ error: 'Server error' }); }
 });
 
 // Tag endpoints
-app.get('/note_tags/:userId', async (req, res) => {
+app.get('/note_tags/:userId', requireAuth, requireOwner('userId'), async (req, res) => {
   const userId = req.params.userId;
-  try { const tags = await fb.listTags(userId); res.json(tags); } catch (e) { res.status(500).json({ error: e.message }); }
+  try { const tags = await fb.listTags(userId); res.json(tags); } catch (e) { res.status(500).json({ error: 'Server error' }); }
 });
 
-app.post('/note_tags/:userId', async (req, res) => {
-  const userId = req.params.userId; const body = req.body || {};
-  try { const t = await fb.createTag(userId, body); res.status(201).json(t); } catch (e) { res.status(500).json({ error: e.message }); }
+app.post('/note_tags/:userId', requireAuth, requireOwner('userId'), async (req, res) => {
+  const userId = req.params.userId; const name = req.body?.name;
+  if (typeof name !== 'string' || !name.trim() || name.length > 256) return res.status(400).json({ error: 'Invalid tag name' });
+  try { const t = await fb.createTag(userId, { name }); res.status(201).json(t); } catch (e) { res.status(500).json({ error: 'Server error' }); }
 });
 
 // Endpoint: получить displayName пользователя по id (используется в MasterRoom)
 app.get('/users/:id/displayName', async (req, res) => {
   const id = req.params.id;
+  if (!validKey(id)) return res.status(400).json({ error: 'Invalid identifier' });
   try {
     const nameRef = admin.database().ref(`users/${id}/displayName`);
     const snap = await nameRef.once('value');
-    const displayName = snap.val() || 'Игрок';
+    const value = snap.val();
+    const displayName = typeof value === 'string' && value ? value : 'Игрок';
     res.json({ displayName });
   } catch (err) {
     console.error('GET /users/:id/displayName error', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'Server error' });
   }
 });
 
 // Endpoint: проверить, является ли пользователь мастером (MASTERS env)
-app.get('/auth/is_master/:id', (req, res) => {
+app.get('/auth/is_master/:id', requireAuth, requireOwner('id'), (req, res) => {
   res.json({ isMaster: isMaster(req.params.id) });
 });
 
 // Endpoint: проверить, является ли пользователь админом (ADMINS env)
-app.get('/auth/is_admin/:id', (req, res) => {
+app.get('/auth/is_admin/:id', requireAuth, requireOwner('id'), (req, res) => {
   res.json({ isAdmin: isAdmin(req.params.id) });
 });
 
@@ -487,7 +482,8 @@ function cleanRoutes(app) {
   });
 }
 
-app.get('/help', (req, res) => {
+app.get('/help', requireAuth, (req, res) => {
+  if (!isAdmin(req.user.tgId)) return res.status(403).json({ error: 'Forbidden' });
   const routes = listAllRoutes(app)
     .map(r => r.replace(/\/\^\\/, '/')
                .replace(/\\\/\?\(\?=\\\/\|\$\)\/i/g, '')
@@ -497,7 +493,7 @@ app.get('/help', (req, res) => {
 });
 
 // Firebase Admin SDK init
-admin.initializeApp({
+if (require.main === module) admin.initializeApp({
   credential: admin.credential.cert({
     projectId: process.env.FIREBASE_PROJECT_ID,
     privateKey: process.env.FIREBASE_PRIVATE_KEY.replace(/\n/g, '\n'),
@@ -511,9 +507,8 @@ app.get('/', (req, res) => {
   res.send('Backend is running and connected to Firebase!');
 });
 
-// Mount chatapi router (handles POST /chatapi)
-app.use('/chatapi', express.json(), chatapi.router);
-
-app.listen(PORT, IP, () => {
+if (require.main === module) app.listen(PORT, IP, () => {
   console.log(`Server listening on http://${IP}:${PORT}`);
 });
+
+module.exports = app;

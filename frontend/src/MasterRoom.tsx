@@ -75,14 +75,14 @@ export default function MasterRoom(){
 
   async function loadNotes(userId: string){
     try{
-      const r = await fetch(`${API_BASE}/notes/${userId}`);
+      const r = await fetch(`${API_BASE}/notes/${userId}`, { credentials: 'include' });
       if (r.ok) setNotes(await r.json());
     }catch(e){ console.warn('loadNotes', e); }
   }
 
   async function loadTags(userId: string){
     try{
-      const r = await fetch(`${API_BASE}/note_tags/${userId}`);
+      const r = await fetch(`${API_BASE}/note_tags/${userId}`, { credentials: 'include' });
       if (r.ok) setNoteTags(await r.json());
     }catch(e){ console.warn('loadTags', e); }
   }
@@ -130,7 +130,7 @@ export default function MasterRoom(){
       for (const t of (payload.tags || [])){
         if (!existingNames.includes(String(t).toLowerCase())){
           // create tag
-          await fetch(`${API_BASE}/note_tags/${userId}`, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ name: t }) });
+          await fetch(`${API_BASE}/note_tags/${userId}`, { credentials: 'include', method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ name: t }) });
         }
       }
     }catch(e){ console.warn('tag create', e); }
@@ -138,9 +138,9 @@ export default function MasterRoom(){
     try{
       let resp;
       if (payload.id) {
-        resp = await fetch(`${API_BASE}/notes/${userId}/${payload.id}`, { method: 'PUT', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+        resp = await fetch(`${API_BASE}/notes/${userId}/${payload.id}`, { credentials: 'include', method: 'PUT', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload) });
       } else {
-        resp = await fetch(`${API_BASE}/notes/${userId}`, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+        resp = await fetch(`${API_BASE}/notes/${userId}`, { credentials: 'include', method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload) });
       }
       if (!resp.ok) throw new Error('save failed');
       setNotesModalOpen(false);
@@ -374,7 +374,7 @@ export default function MasterRoom(){
       try {
         const userId = await currentUserId();
         if (!userId) { window.location.href = '/profile'; return; }
-        const r = await fetch(`${API_BASE}/auth/is_master/${encodeURIComponent(userId)}`);
+        const r = await fetch(`${API_BASE}/auth/is_master/${encodeURIComponent(userId)}`, { credentials: 'include' });
         if (!r.ok) { window.location.href = '/profile'; return; }
         const j = await r.json();
         if (!j || !j.isMaster) { window.location.href = '/profile'; return; }
@@ -628,7 +628,7 @@ export default function MasterRoom(){
                   </div>
                   <div style={{display:'flex',gap:8}}>
                     <button className="simple-btn" onClick={async()=>{ setNoteForm(n); setNotesModalOpen(true); }}>Ред.</button>
-                    <button className="simple-btn" onClick={async()=>{ if (!confirm('Удалить?')) return; try{ const s = await fetch(`${API_BASE}/auth/me`, { credentials: 'include' }); if (!s.ok) return; const sj = await s.json(); const userId = sj?.success && sj.user ? (sj.user.tgId || sj.user.userId) : null; if (!userId) return; await fetch(`${API_BASE}/notes/${userId}/${n.id}`, { method: 'DELETE' }); loadNotes(userId); }catch(e){ console.warn(e); } }}>Удалить</button>
+                    <button className="simple-btn" onClick={async()=>{ if (!confirm('Удалить?')) return; try{ const s = await fetch(`${API_BASE}/auth/me`, { credentials: 'include' }); if (!s.ok) return; const sj = await s.json(); const userId = sj?.success && sj.user ? (sj.user.tgId || sj.user.userId) : null; if (!userId) return; await fetch(`${API_BASE}/notes/${userId}/${n.id}`, { credentials: 'include', method: 'DELETE' }); loadNotes(userId); }catch(e){ console.warn(e); } }}>Удалить</button>
                   </div>
                 </div>
               ))}
